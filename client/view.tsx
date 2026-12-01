@@ -74,6 +74,7 @@ import {
   useRowStyles,
 } from "./rows";
 import { useSettingsSaver } from "./save";
+import { SyncCache, useSyncedConfiguration } from "./sync-settings";
 import { activeFamily, agentRelationships, relationshipFamilies } from "./relationship-model";
 import { RelationshipRail, useRelationshipRail } from "./relationship-rail";
 import { RelationshipWorkspace, RelationshipsList, type RelationshipActions } from "./relationships";
@@ -352,6 +353,7 @@ export function GroupsView(view: PluginSidebarViewProps) {
   );
   return (
     <LookContext.Provider value={look}>
+      <SyncCache />
       <WorkspaceTooltipProvider theme={view.theme}>
         <ChatTitles active={view.active}><GroupsList {...view} /></ChatTitles>
       </WorkspaceTooltipProvider>
@@ -361,9 +363,8 @@ export function GroupsView(view: PluginSidebarViewProps) {
 
 function GroupsList(view: PluginSidebarViewProps) {
   const { hide: hideTooltip } = useWorkspaceTooltip();
-  const groupsState = useSettings(groupsDocument);
+  const { groupsState, decorationsState } = useSyncedConfiguration();
   const layoutState = useSettings(layoutDocument);
-  const decorationsState = useSettings(decorationsDocument);
   const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
   const toast = useToast();

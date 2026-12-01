@@ -156,6 +156,17 @@ For more about the original plugin, see the [upstream repository](https://github
 
 ## Where settings are stored
 
+### Cross-host synchronization
+
+Since **1.6.0**, the plugin's **Synchronization** settings can initialize a shared
+configuration from a selected server and synchronize groups and decorations through
+an open Paseo client. Every participating server needs a sync-capable installation.
+Personal configuration never goes into Git. After initialization, the host-scoped
+`sync` document is canonical; the legacy documents remain migration inputs.
+
+See **[SYNC.md](SYNC.md)** (Russian) for the architecture, revisions, conflicts,
+device cache, backups and recovery.
+
 | Data | Storage scope |
 | --- | --- |
 | Groups, their hierarchy, project membership, and sub-projects | On the daemon; shared by its clients |

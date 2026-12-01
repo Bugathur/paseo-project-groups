@@ -17,6 +17,7 @@ export interface IconDaemon {
 
 /** Calls the public PaseoApi lacks: label colors, read state and project removal. */
 export interface LocalDaemon extends IconDaemon {
+  invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>;
   listProjects(): Promise<{ projects?: readonly { projectId?: unknown }[] }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
   listWorkspaceLabels(): Promise<{ labels: readonly { name: string; color: string }[] }>;

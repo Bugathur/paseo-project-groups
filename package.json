@@ -1,7 +1,7 @@
 {
   "name": "paseo-project-groups",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Sort Paseo sidebar projects into groups you can drag, fold and color.",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,7 @@
     "paseo-plugin.json",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
+    "SYNC.md",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",
