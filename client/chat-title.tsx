@@ -1,4 +1,4 @@
-import { useAgent, useSettings, type AgentRef, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
+import { useAgent, useAgents, useSettings, type AgentRef, type PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { chatTitlesDocument } from "../shared/settings";
 import { stableJson, useSettingsSaver } from "./save";
@@ -7,18 +7,19 @@ type Selection = Record<string, AgentRef>;
 const SelectionContext = createContext<Selection>({});
 
 /** Recheck the whole condition when focus, status or settings readiness changes. */
-function Observe({ reference, workspaceKey, ready, select }: {
+function Observe({ reference, workspaceKey, ready, select, bootstrap = false }: {
   reference: AgentRef; workspaceKey: string | null;
   ready: boolean;
   select(workspace: string, agent: AgentRef): void;
+  bootstrap?: boolean;
 }) {
   const agent = useAgent(reference);
   const status = agent?.status;
   const agentWorkspaceKey = agent?.workspace.key;
   useEffect(() => {
-    if (ready && status === "running" && agentWorkspaceKey && workspaceKey === agentWorkspaceKey)
+    if (ready && (status === "running" || bootstrap) && agentWorkspaceKey && workspaceKey === agentWorkspaceKey)
       select(agentWorkspaceKey, reference);
-  }, [ready, status, agentWorkspaceKey, workspaceKey, reference, select]);
+  }, [ready, status, agentWorkspaceKey, workspaceKey, reference, select, bootstrap]);
   return null;
 }
 
@@ -37,6 +38,10 @@ export function ChatTitles({ active, children }: {
         stableJson(state.values.selected) === stableJson(latest.current)) setPending(null);
   }, [revision, saver, state]);
   const ready = state.status === "ready";
+  const bootstrapAttempts = useRef(new Set<string>());
+  // During draft → agent handoff Paseo can expose the workspace before focusedAgentId.
+  // Only an unambiguous first root chat may seed a missing title, never replace a saved choice.
+  const firstChats = useAgents({ where: agent => agent.workspace.key === active.workspace?.key && !agent.background && !agent.parentAgent });
   const selectionVersion = useRef(0);
   const select = useCallback((workspace: string, agent: AgentRef) => {
     if (!ready || latest.current[workspace]?.key === agent.key) return;
@@ -50,9 +55,18 @@ export function ChatTitles({ active, children }: {
       if (selectionVersion.current === version) setPending(null);
     });
   }, [ready, saver]);
+  const bootstrap = useCallback((workspace: string, agent: AgentRef) => {
+    if (bootstrapAttempts.current.has(workspace)) return;
+    bootstrapAttempts.current.add(workspace);
+    select(workspace, agent);
+  }, [select]);
+  const seed = !active.agent && active.workspace && !selected[active.workspace.key] &&
+    !bootstrapAttempts.current.has(active.workspace.key) && firstChats.length === 1 ? firstChats[0] : null;
   return <SelectionContext.Provider value={selected}>
     {active.agent && <Observe key={active.agent.key} reference={active.agent}
       workspaceKey={active.workspace?.key ?? null} ready={ready} select={select} />}
+    {seed && <Observe key={`first:${seed.key}`} reference={seed} workspaceKey={active.workspace?.key ?? null}
+      ready={ready} select={bootstrap} bootstrap />}
     {children}
   </SelectionContext.Provider>;
 }

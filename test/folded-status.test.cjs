@@ -182,6 +182,7 @@ function render(name, props, { showFoldedStatus, statuses, workspaces = [] }) {
     },
     "@getpaseo/plugin/client/ui": { Icon: "Icon", TextInput: "Input" },
     "./chat-title": { useChatTitle: () => null },
+    "./new-chat": { NewChatButton: () => null },
     "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
     "./i18n": { useT: () => (key) => key },
     "./model": model,
@@ -237,6 +238,26 @@ function groupHeader({ collapsed, showFoldedStatus, statuses, active = null, wor
   };
   return render("GroupHeader", props, { showFoldedStatus, statuses, workspaces });
 }
+
+test("an empty folded subgroup exposes Add project separately without toggling or deleting the group", () => {
+  const group = { id: "subgroup", parentId: "parent", name: "Navigator", projects: [] };
+  const added = [];
+  const props = {
+    group, statusKeys: [], count: 0, collapsed: true, renaming: false, dragging: false,
+    view: { theme, layout: { compact: true, platform: "web" }, active: { workspace: null } },
+    onAddProject: selected => added.push(selected),
+    onToggle() { assert.fail("adding a project must not toggle the group"); },
+    onDelete() { assert.fail("adding a project must not delete the group"); },
+  };
+  const { renderer } = render("GroupHeader", props, { showFoldedStatus: false, statuses: [] });
+  const button = renderer.root.findByProps({ accessibilityRole: "button", accessibilityLabel: "group.addProject" });
+  assert.equal(button.props.disabled, false);
+  act(() => button.props.onPress());
+  assert.equal(added[0], group);
+  act(() => renderer.update(React.createElement(renderer.root.type, { ...props, addingProject: true })));
+  assert.equal(renderer.root.findByProps({ accessibilityRole: "button", accessibilityLabel: "group.addProject" }).props.disabled, true);
+  act(() => renderer.unmount());
+});
 
 test("a folded group shows its most urgent status", () => {
   const { badges, queries, renderer } = groupHeader({
@@ -324,7 +345,7 @@ test("a folded project rolls up the status of its sub-projects", () => {
   });
   assert.equal(badges.length, 1);
   const workspace = { project: { key: "p1-sub" }, pinnedAt: null, background: false, archivingAt: null };
-  const folded = queries[1].where;
+  const folded = queries.find(query => query.groupBy).where;
   assert.equal(folded(workspace), true);
   assert.equal(folded({ ...workspace, project: { key: "p2" } }), false);
   assert.equal(queries[0].where(workspace), false, "the workspace list stays the project's own");
@@ -547,6 +568,7 @@ test("workspace title drops vertical flex and keeps status dot and running ring 
         },
         "@getpaseo/plugin/client/ui": { Icon: "Icon", TextInput: "Input" },
         "./chat-title": { useChatTitle: () => null },
+        "./new-chat": { NewChatButton: () => null },
         "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
         "./i18n": { useT: () => (key) => key },
         "./model": model,

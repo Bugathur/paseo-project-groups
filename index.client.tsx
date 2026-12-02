@@ -5,6 +5,8 @@ import { AppearanceSettings } from "./client/settings-screen";
 import { GroupsView } from "./client/view";
 import { registerSyncInstallation } from "./client/sync-installation";
 import { SyncSettings } from "./client/sync-screen";
+import { addProjectFlow } from "./client/add-project-flow";
+import { registerProjectActions } from "./client/project-actions";
 
 const APPEARANCE_SETTINGS_ID = "appearance";
 
@@ -23,6 +25,8 @@ export default function contribute(client: PluginClientContext) {
   }
 
   const cleanups = [
+    () => addProjectFlow.dispose(),
+    registerProjectActions(client),
     registerSyncInstallation(client),
     client.addSettingsScreen({
       id: APPEARANCE_SETTINGS_ID,

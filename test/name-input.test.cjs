@@ -44,6 +44,10 @@ function loadClient(file, host = {}) {
       useToast: () => ({ show: noop, error: noop }),
     },
     "./chat-title": { useChatTitle: () => null },
+    "./new-chat": { NewChatButton: () => null },
+    "./group-tree": {},
+    "./editable-menu-modal": { EditableMenuModal: ({ children }) => React.createElement(Modal, null, children) },
+    "./project-actions": {},
     "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
     "./i18n": { useT: () => (key) => key },
     "./model": { mostUrgent: () => "done", compareWorkspaceTimes: () => () => 0, compactTimeAgo: () => "" },
@@ -95,10 +99,12 @@ async function workspaceEditor(onRender = noop, overrides = {}) {
     directory: "/project",
     pinned: false,
     worktree: false,
+    project: { id: "project", key: "project", hostId: "host", kind: "project" },
     ...overrides,
   };
   const { WorkspaceMenuDialog } = loadClient("dialogs.tsx", {
     useWorkspace: (_reference, _selector) => workspace,
+    useProject: (_reference, selector) => selector({ displayName: "Project" }),
     useRpc: () => async () => ({ done: true }),
     usePaseo: () => ({
       workspaces: {

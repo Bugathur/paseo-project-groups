@@ -14,8 +14,11 @@ import { Pressable, Text, View } from "react-native";
 import { useT } from "./i18n";
 import { labelColors, labelKey, useLabelCatalog } from "./labels";
 import { groupOfProject, type Parents } from "./model";
+import { groupPath } from "./group-tree";
 import { markWorkspaceRpc } from "../shared/rpc";
 import type { ProjectGroup } from "../shared/settings";
+import { EditableMenuModal } from "./editable-menu-modal";
+import { getProjectActionRouter } from "./project-actions";
 
 type Theme = PluginSidebarViewProps["theme"];
 
@@ -29,6 +32,7 @@ function MenuRow({
   theme,
   onPress,
   checked = false,
+  forward = false,
   danger = false,
   disabled = false,
 }: {
@@ -37,6 +41,7 @@ function MenuRow({
   theme: Theme;
   onPress: () => void;
   checked?: boolean;
+  forward?: boolean;
   danger?: boolean;
   disabled?: boolean;
 }) {
@@ -64,6 +69,7 @@ function MenuRow({
         {label}
       </Text>
       {checked ? <Icon name="Check" size={15} color={theme.colors.accent} /> : null}
+      {forward ? <Icon name="ChevronRight" size={15} color={theme.colors.foregroundMuted} /> : null}
     </Pressable>
   );
 }
@@ -153,13 +159,16 @@ function ProjectChoice({
   checked,
   theme,
   onChoose,
+  query = "",
 }: {
   reference: ProjectRef;
   checked: boolean;
   theme: Theme;
   onChoose: (key: string) => void;
+  query?: string;
 }) {
   const name = useProject(reference, (item) => item.displayName) ?? reference.id;
+  if (!name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())) return null;
   return (
     <MenuRow
       label={name}
@@ -185,6 +194,7 @@ function ParentSection({
   theme,
   onChoose,
   onUnnest,
+  query,
 }: {
   reference: ProjectRef;
   candidates: readonly ProjectRef[];
@@ -192,6 +202,7 @@ function ParentSection({
   theme: Theme;
   onChoose: (key: string) => void;
   onUnnest: () => void;
+  query?: string;
 }) {
   const t = useT();
   const current = parents[reference.key] ?? null;
@@ -210,6 +221,7 @@ function ParentSection({
             checked={item.key === current}
             theme={theme}
             onChoose={onChoose}
+            query={query}
           />
         ))
       )}
@@ -234,6 +246,7 @@ export function ProjectMenuDialog({
   onDecorate,
   onRemove,
   onClose,
+  onBack,
 }: {
   reference: ProjectRef;
   groups: readonly ProjectGroup[];
@@ -250,11 +263,15 @@ export function ProjectMenuDialog({
   onDecorate: (name: string) => void;
   onRemove: () => void;
   onClose: () => void;
+  onBack?: () => void;
 }) {
   const t = useT();
   const toast = useToast();
   const project = useProject(reference, (item) => ({ name: item.displayName, path: item.rootPath }));
   const name = project?.name ?? reference.id;
+  const [step, setStep] = useState<"menu" | "groups" | "parents">("menu");
+  const [query, setQuery] = useState("");
+  const back = () => { setStep("menu"); setQuery(""); };
   // A sub-project is in no group, but it is not in Ungrouped either.
   const current = reference.key in parents ? undefined : groupOfProject(groups, reference.key);
   const copyPath = () => {
@@ -266,22 +283,21 @@ export function ProjectMenuDialog({
     );
   };
   return (
-    <Modal title={name} open onOpenChange={closeOnDismiss(onClose)}>
-      <Modal.Content contentContainerStyle={{ padding: 8, gap: 8 }}>
+    <EditableMenuModal name={name} title={t("project.menuTitle", { name })} theme={theme}
+      nameLabel={t("project.nameLabel")} renameLabel={t("project.rename")}
+      onRename={async value => (await getProjectActionRouter().rename(reference, value)).customName ?? undefined}
+      onClose={onClose}>
+        {step !== "menu" ? <MenuRow label={t("common.back")} icon="ArrowLeft" theme={theme} onPress={back} />
+          : onBack ? <MenuRow label={t("common.back")} icon="ArrowLeft" theme={theme} onPress={onBack} /> : null}
+        {step !== "menu" ? <TextInput accessibilityLabel={t("common.search")} placeholder={t("common.search")}
+          value={query} onChangeText={setQuery} autoFocus autoCorrect={false}
+          style={{ color: theme.colors.foreground, padding: 10, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 6 }} /> : null}
+        {step === "groups" ? (
         <MenuSection title={t("project.moveToGroup")} theme={theme}>
-          {groups.map((group) => (
+          {groups.filter(group => groupPath(groups, group.id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).map((group) => (
             <MenuRow
               key={group.id}
-              label={(() => {
-                const names = [group.name];
-                const seen = new Set([group.id]);
-                let parent = groups.find(item => item.id === group.parentId);
-                while (parent && !seen.has(parent.id)) {
-                  seen.add(parent.id); names.unshift(parent.name);
-                  parent = groups.find(item => item.id === parent!.parentId);
-                }
-                return names.join(" / ");
-              })()}
+              label={groupPath(groups, group.id)}
               icon="Layers"
               checked={current === group.id}
               theme={theme}
@@ -296,6 +312,7 @@ export function ProjectMenuDialog({
             onPress={() => onChooseGroup(null)}
           />
         </MenuSection>
+        ) : step === "parents" ? (
         <ParentSection
           reference={reference}
           candidates={parentChoices}
@@ -303,9 +320,13 @@ export function ProjectMenuDialog({
           theme={theme}
           onChoose={onChooseParent}
           onUnnest={onUnnest}
+          query={query}
         />
+        ) : (
         <MenuSection title={t("project.actionsSection")} theme={theme}>
           <MenuRow label={t("project.newWorkspaceItem")} icon="Plus" theme={theme} onPress={onNewWorkspace} />
+          <MenuRow label={t("project.moveToGroup")} icon="Layers" theme={theme} forward onPress={() => setStep("groups")} />
+          <MenuRow label={t("project.parentSection")} icon="CornerDownRight" theme={theme} forward onPress={() => setStep("parents")} />
           {onOpenSettings ? (
             <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
           ) : null}
@@ -322,10 +343,11 @@ export function ProjectMenuDialog({
             onPress={copyPath}
             disabled={!project}
           />
+          <View style={{ borderTopWidth: 1, borderColor: theme.colors.border, marginVertical: 6 }} />
           <MenuRow label={t("project.remove")} icon="Trash2" theme={theme} onPress={onRemove} danger />
         </MenuSection>
-      </Modal.Content>
-    </Modal>
+        )}
+    </EditableMenuModal>
   );
 }
 
@@ -379,24 +401,36 @@ export function RemoveProjectDialog({
   );
 }
 
+function WorkspaceProjectLink({ reference, theme, onPress }: {
+  reference: ProjectRef; theme: Theme; onPress: (project: ProjectRef) => void;
+}) {
+  const t = useT();
+  const name = useProject(reference, item => item.displayName) ?? reference.id;
+  return <MenuRow label={t("project.menuTitle", { name })} icon="Folder" theme={theme} forward
+    onPress={() => onPress(reference)} />;
+}
+
 export function WorkspaceMenuDialog({
   reference,
   theme,
   onDecorate,
   onArchived,
   onClose,
+  onOpenProject,
 }: {
   reference: WorkspaceRef;
   theme: Theme;
   onDecorate: (name: string) => void;
   onArchived: () => void;
   onClose: () => void;
+  onOpenProject: (project: ProjectRef) => void;
 }) {
   const t = useT();
   const paseo = usePaseo();
   const toast = useToast();
   const workspace = useWorkspace(reference, (item) => ({
     title: item.title ?? item.name,
+    defaultTitle: item.name,
     customTitle: item.title,
     pinned: !!item.pinnedAt,
     directory: item.directory,
@@ -404,6 +438,7 @@ export function WorkspaceMenuDialog({
     worktree: item.kind === "worktree",
     labels: item.labels,
     status: item.status,
+    project: item.project,
   }));
   const [step, setStep] = useState<"menu" | "rename" | "archive" | "labels">("menu");
   const mark = useRpc(markWorkspaceRpc);
@@ -534,8 +569,9 @@ export function WorkspaceMenuDialog({
   }
 
   return (
-    <Modal title={workspace.title} open onOpenChange={closeOnDismiss(onClose)}>
-      <Modal.Content contentContainerStyle={{ padding: 8, gap: 2 }}>
+    <EditableMenuModal name={workspace.title} title={t("workspace.menuTitle", { name: workspace.title })} theme={theme}
+      nameLabel={t("workspace.nameLabel")} renameLabel={t("workspace.renameTitle")} gap={2}
+      onRename={async value => { await handle().setTitle(value); return value ?? workspace.defaultTitle; }} onClose={onClose}>
         <MenuRow
           label={t("workspace.rename")}
           icon="Pencil"
@@ -610,8 +646,9 @@ export function WorkspaceMenuDialog({
           danger
           onPress={() => setStep("archive")}
         />
-      </Modal.Content>
-    </Modal>
+        <View style={{ borderTopWidth: 1, borderColor: theme.colors.border, marginVertical: 6 }} />
+        <WorkspaceProjectLink reference={workspace.project} theme={theme} onPress={onOpenProject} />
+    </EditableMenuModal>
   );
 }
 

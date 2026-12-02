@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
-import type { projectIdsRpc, removeProjectRpc } from "../shared/rpc";
+import type { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
 import { connectLocalDaemon } from "./project-icon";
 
 /**
@@ -13,6 +13,7 @@ export interface ProjectDaemon {
   getLastServerInfoMessage(): { serverId: string } | null;
   listProjects(): Promise<{ projects?: readonly { projectId?: unknown }[] }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
+  renameProject(projectId: string, customName: string | null): Promise<{ customName: string | null }>;
 }
 
 export const NOT_ON_THIS_DAEMON =
@@ -46,6 +47,15 @@ export function createProjectActions(
 
   return {
     projectIds: (): Promise<RpcOutput<typeof projectIdsRpc>> => withDaemon(ownProjects),
+
+    renameProject: ({ hostId, projectId, customName }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> =>
+      withDaemon(async daemon => {
+        const own = await ownProjects(daemon);
+        if (hostId !== own.serverId || !own.projectIds.includes(projectId)) {
+          throw new Error("This project does not belong to this Paseo host.");
+        }
+        return daemon.renameProject(projectId, customName);
+      }),
 
     removeProject: ({
       projectId,

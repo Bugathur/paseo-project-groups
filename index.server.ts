@@ -2,7 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createProjectActions } from "./server/remove-project";
 import { createProjectIconReader } from "./server/project-icon";
 import { createWorkspaceActions } from "./server/workspace-actions";
-import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, removeProjectRpc } from "./shared/rpc";
+import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "./shared/rpc";
 import { decorationsDocument, groupsDocument } from "./shared/settings";
 import { registerSync } from "./server/sync";
 
@@ -14,6 +14,7 @@ export default function contribute(server: PluginServerContext) {
   const projects = createProjectActions();
   server.handle(removeProjectRpc, projects.removeProject);
   server.handle(projectIdsRpc, projects.projectIds);
+  server.handle(renameProjectRpc, projects.renameProject);
   const icons = createProjectIconReader();
   server.handle(projectIconRpc, icons.read);
   const workspaces = createWorkspaceActions();

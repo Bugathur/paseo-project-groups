@@ -22,6 +22,7 @@ import { sidebarNavProps } from "./web";
 import type { ProjectGroup } from "../shared/settings";
 import { useChatTitle } from "./chat-title";
 import { useWorkspacePathHover } from "./workspace-tooltip";
+import { NewChatButton } from "./new-chat";
 
 type Theme = PluginSidebarViewProps["theme"];
 
@@ -104,6 +105,7 @@ function ActionButton({
   size,
   onPress,
   onHoverIn,
+  disabled = false,
 }: {
   icon: string;
   label: string;
@@ -112,11 +114,14 @@ function ActionButton({
   onPress: () => void;
   /** Entering a child counts as leaving the row on web, so the button re-asserts the hover. */
   onHoverIn: () => void;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
       onHoverIn={onHoverIn}
@@ -210,6 +215,8 @@ export function GroupHeader({
   onDelete,
   onMenu,
   groupIndex,
+  onAddProject,
+  addingProject = false,
 }: {
   group: ProjectGroup;
   /** Ref keys of the group's projects and their sub-projects. */
@@ -226,6 +233,8 @@ export function GroupHeader({
   onDelete: (id: string) => void;
   onMenu?: (group: ProjectGroup) => void;
   groupIndex?: number;
+  onAddProject?: (group: ProjectGroup) => void;
+  addingProject?: boolean;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -332,7 +341,7 @@ export function GroupHeader({
         </Text>
         <RowActions
           show={hover.show}
-          slots={onMenu ? 4 : 3}
+          slots={(onMenu ? 4 : 3) + (onAddProject ? 1 : 0)}
           iconSize={look.icon}
           detail={
             <Text selectable={false} style={styles.detail}>
@@ -340,6 +349,9 @@ export function GroupHeader({
             </Text>
           }
         >
+          {onAddProject ? <ActionButton icon="FolderPlus" label={t("group.addProject", { name: group.name })}
+            color={muted} size={look.icon} disabled={addingProject}
+            onPress={() => { if (!controller.recentlyDropped()) onAddProject(group); }} onHoverIn={hover.onHoverIn} /> : null}
           {onMenu ? <ActionButton icon="Ellipsis" label={t("project.actions", { name: group.name })}
             color={muted} size={look.icon} onPress={() => onMenu(group)} onHoverIn={hover.onHoverIn} /> : null}
           <ActionButton
@@ -711,7 +723,8 @@ export function WorkspaceRow({
         ) : null}
       </View>
       {relation?.trailing}
-      <RowActions show={hover.show} slots={1} iconSize={look.icon} detail={trailing}>
+      <RowActions show={hover.show} slots={view.layout.platform === "web" ? 2 : 1} iconSize={look.icon} detail={trailing}>
+        <NewChatButton reference={reference} name={workspace.title} view={view} size={look.icon} onHoverIn={hover.onHoverIn} />
         <ActionButton
           icon="Ellipsis"
           label={t("workspace.actions", { name: workspace.title })}
@@ -800,6 +813,7 @@ export function ProjectBlock({
   view,
   onToggle,
   onMenu,
+  onCreateWorkspace,
   renderWorkspace,
   hostLabel = null,
   children,
@@ -815,6 +829,7 @@ export function ProjectBlock({
   view: PluginSidebarViewProps;
   onToggle: (key: string) => void;
   onMenu: (reference: ProjectRef) => void;
+  onCreateWorkspace?: (reference: ProjectRef) => void;
   renderWorkspace: (workspace: WorkspaceRef, indent: number, projectPrefix?: string) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
@@ -831,6 +846,9 @@ export function ProjectBlock({
     where: listed,
     orderBy: look.workspaceSort === "name" ? "name" : compareWorkspaceTimes(look.workspaceSort),
   });
+  // Hidden background workspaces still count: a filtered/collapsed project is not empty.
+  const activeWorkspaces = useWorkspaces({ where: item => item.project.key === reference.key && !item.archivingAt });
+  const empty = activeWorkspaces.length === 0;
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
     (item.project.key === reference.key || subProjects.includes(item.project.key)) && isListed(item, look);
   const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : null);
@@ -860,8 +878,8 @@ export function ProjectBlock({
     if (controller.recentlyDropped()) return;
     onToggle(reference.key);
   }, [controller, onToggle, reference.key]);
-  const handle = useDragHandle({ kind: "project", key: reference.key, label: name }, toggle);
-  const create = useCallback(() => view.navigation.openProject(reference), [view.navigation, reference]);
+  const handle = useDragHandle({ kind: "project", key: reference.key, label: name }, look.compactProjects && workspaces.length > 0 && !collapsed ? () => {} : toggle);
+  const create = useCallback(() => (onCreateWorkspace ?? view.navigation.openProject)(reference), [onCreateWorkspace, view.navigation, reference]);
 
   if (!project) return null;
   return (
@@ -871,8 +889,8 @@ export function ProjectBlock({
       <View {...handle.pressCapture}>
         {look.compactProjects && workspaces.length > 0 && !collapsed ? (
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("project.actions", { name })}
-              onPress={() => { if (!controller.recentlyDropped()) onMenu(reference); }} onLongPress={handle.onLongPress} onPressOut={handle.onPressOut}
+            <Pressable accessibilityLabel={t("project.dragHint")} accessibilityHint={t("project.dragHint")}
+              onLongPress={handle.onLongPress} onPressOut={handle.onPressOut}
               style={{ padding: 4, marginLeft: look.projectIndent + shift }}>
               <Icon name="GripVertical" size={look.icon} color={muted} />
             </Pressable>
@@ -926,7 +944,7 @@ export function ProjectBlock({
           </View>
           <RowActions
             show={hover.show}
-            slots={2}
+            slots={empty ? 3 : 2}
             iconSize={look.icon}
             detail={
               collapsed && workspaces.length + subProjects.length ? (
@@ -944,6 +962,14 @@ export function ProjectBlock({
               onPress={create}
               onHoverIn={hover.onHoverIn}
             />
+            {empty ? <ActionButton
+              icon="MessageSquarePlus"
+              label={t("project.newChat", { name })}
+              color={muted}
+              size={look.icon}
+              onPress={create}
+              onHoverIn={hover.onHoverIn}
+            /> : null}
             <ActionButton
               icon="Ellipsis"
               label={t("project.actions", { name })}
