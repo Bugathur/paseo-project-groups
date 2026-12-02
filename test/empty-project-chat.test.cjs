@@ -26,6 +26,7 @@ function mount(workspaces = [], collapsed = false) {
     "./model": { mostUrgent: () => "done", compareWorkspaceTimes: () => () => 0 },
     "./project-icon": { ProjectIcon: "ProjectIcon" }, "./running-spinner": {}, "./web": { sidebarNavProps: () => ({}) },
     "./labels": {}, "./chat-title": {}, "./workspace-tooltip": {}, "./new-chat": {},
+    "./provider-refresh": { ProviderRefreshButton: () => null },
   };
   const exports = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client/rows.tsx"), "utf8"), {

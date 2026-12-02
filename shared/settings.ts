@@ -62,6 +62,7 @@ export const appearanceDocument = defineSettings({
     showProjectIcons: z.boolean().default(true),
     /** With several hosts connected, a host name tag after each project in a group. */
     showHostTags: z.boolean().default(true),
+    showProviderRefresh: z.boolean().default(false),
     groupByHost: z.boolean().default(true),
     compactProjects: z.boolean().default(true),
     showStatusDots: z.boolean().default(true),

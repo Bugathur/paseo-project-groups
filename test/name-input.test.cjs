@@ -45,6 +45,7 @@ function loadClient(file, host = {}) {
     },
     "./chat-title": { useChatTitle: () => null },
     "./new-chat": { NewChatButton: () => null },
+    "./provider-refresh": { ProviderRefreshButton: () => null },
     "./group-tree": {},
     "./editable-menu-modal": { EditableMenuModal: ({ children }) => React.createElement(Modal, null, children) },
     "./project-actions": {},

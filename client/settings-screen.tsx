@@ -251,6 +251,11 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
       <SettingsSection title={t("settings.elements")}>
         <SettingsCard>
           <SettingsSwitch
+            label={t("settings.providerRefresh")}
+            value={values.showProviderRefresh}
+            onValueChange={(showProviderRefresh) => update({ showProviderRefresh })}
+          />
+          <SettingsSwitch
             label={t("settings.boldGroupNames")}
             value={values.boldGroupNames}
             onValueChange={(boldGroupNames) => update({ boldGroupNames })}
