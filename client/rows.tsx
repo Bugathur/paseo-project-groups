@@ -23,6 +23,7 @@ import type { ProjectGroup } from "../shared/settings";
 import { useChatTitle } from "./chat-title";
 import { useWorkspacePathHover } from "./workspace-tooltip";
 import { NewChatButton } from "./new-chat";
+import { ProviderRefreshButton } from "./provider-refresh";
 
 type Theme = PluginSidebarViewProps["theme"];
 
@@ -432,6 +433,7 @@ export function UngroupedHeader({
   const t = useT();
   const slotRef = useDragSlot(hostId ? `ungrouped:${hostId}` : "ungrouped", { kind: "ungrouped", hostId });
   const title = hostLabel ? `${t("sidebar.ungrouped")} · ${hostLabel}` : t("sidebar.ungrouped");
+  const hover = useHover(view.layout);
   const controller = useDrag();
   const muted = view.theme.colors.foregroundMuted;
   const toggle = useCallback(() => {
@@ -450,6 +452,8 @@ export function UngroupedHeader({
         accessibilityState={{ expanded: !collapsed }}
         {...sidebarNavProps({ pgNav: "" })}
         onPress={toggle}
+        onHoverIn={hover.onHoverIn}
+        onHoverOut={hover.onHoverOut}
         style={styles.header}
       >
         {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
@@ -460,6 +464,7 @@ export function UngroupedHeader({
         <Text selectable={false} numberOfLines={1} style={styles.mutedHeading}>
           {title}
         </Text>
+        {hostId ? <ProviderRefreshButton hostId={hostId} color={muted} visible={hover.show} /> : null}
         <Text selectable={false} style={styles.detail}>
           {count}
         </Text>
@@ -1006,6 +1011,7 @@ export function HostSection({ groupId, hostId, title, projects, collapsed, view,
   collapsed: boolean; view: PluginSidebarViewProps; onToggle(): void; children: ReactNode;
 }) {
   const ref = useDragSlot(`host:${JSON.stringify([groupId, hostId])}`, { kind: "host", groupId });
+  const hover = useHover(view.layout);
   const controller = useDrag();
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -1015,6 +1021,7 @@ export function HostSection({ groupId, hostId, title, projects, collapsed, view,
   return <View>
     <View ref={ref}>
       <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: !collapsed }}
+        onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}
         {...sidebarNavProps({ pgNav: "" })}
         onPress={() => { if (!controller.recentlyDropped()) onToggle(); }} style={[styles.header, {
           paddingLeft: look.projectIndent,
@@ -1028,7 +1035,8 @@ export function HostSection({ groupId, hostId, title, projects, collapsed, view,
         </Badged>
         <Text numberOfLines={1} style={[styles.projectName, {
           fontWeight: "600", color: view.theme.colors.foreground,
-        }]}>{title}</Text>
+         }]}>{title}</Text>
+        <ProviderRefreshButton hostId={hostId} color={view.theme.colors.foregroundMuted} visible={hover.show} />
       </Pressable>
     </View>
     {collapsed ? null : children}

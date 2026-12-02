@@ -17,6 +17,7 @@ export interface Look {
   boldGroupNames: boolean;
   showProjectIcons: boolean;
   showHostTags: boolean;
+  showProviderRefresh: boolean;
   groupByHost: boolean;
   compactProjects: boolean;
   showStatusDots: boolean;
@@ -63,6 +64,7 @@ export function lookFrom(values: AppearanceValues): Look {
     boldGroupNames: values.boldGroupNames,
     showProjectIcons: values.showProjectIcons,
     showHostTags: values.showHostTags,
+    showProviderRefresh: values.showProviderRefresh,
     groupByHost: values.groupByHost,
     compactProjects: values.compactProjects,
     showStatusDots: values.showStatusDots,
