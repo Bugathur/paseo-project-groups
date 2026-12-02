@@ -18,7 +18,7 @@ This is a fork of [topar12/paseo-project-groups](https://github.com/topar12/pase
 | Workspace path tooltip | Hover over a workspace row; available automatically |
 | Hidden empty **Ungrouped** sections | Automatic; sections reappear as drop targets while dragging a project |
 
-The new title mode, host grouping, and compact rows must be enabled manually. Host grouping and compact rows are off by default and can be configured independently.
+The new title mode must be enabled manually. Host grouping and compact rows are enabled by default on a fresh installation and can be configured independently in **Appearance**. Previously saved choices are preserved. **Appearance** is the first settings tab and opens by default.
 
 The menu names below refer to the English interface. The plugin itself supports English, Korean, and Simplified Chinese.
 
@@ -155,6 +155,17 @@ The fork retains the core Project groups features:
 For more about the original plugin, see the [upstream repository](https://github.com/topar12/paseo-project-groups).
 
 ## Where settings are stored
+
+### Cross-host synchronization
+
+Since **1.6.0**, the plugin's **Synchronization** settings can initialize a shared
+configuration from a selected server and synchronize groups and decorations through
+an open Paseo client. Every participating server needs a sync-capable installation.
+Personal configuration never goes into Git. After initialization, the host-scoped
+`sync` document is canonical; the legacy documents remain migration inputs.
+
+See **[SYNC.md](SYNC.md)** (Russian) for the architecture, revisions, conflicts,
+device cache, backups and recovery.
 
 | Data | Storage scope |
 | --- | --- |

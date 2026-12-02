@@ -3,6 +3,8 @@ import { ViewActionsContext, type ViewActions } from "./client/look";
 import { messages } from "./client/messages";
 import { AppearanceSettings } from "./client/settings-screen";
 import { GroupsView } from "./client/view";
+import { registerSyncInstallation } from "./client/sync-installation";
+import { SyncSettings } from "./client/sync-screen";
 
 const APPEARANCE_SETTINGS_ID = "appearance";
 
@@ -21,11 +23,18 @@ export default function contribute(client: PluginClientContext) {
   }
 
   const cleanups = [
+    registerSyncInstallation(client),
     client.addSettingsScreen({
       id: APPEARANCE_SETTINGS_ID,
       title: messages.message("plugin.settingsTitle"),
       icon: "SlidersHorizontal",
       Component: AppearanceSettings,
+    }),
+    client.addSettingsScreen({
+      id: "synchronization",
+      title: "Synchronization",
+      icon: "RefreshCw",
+      Component: SyncSettings,
     }),
     client.addSidebarView({
       id: "project-groups",

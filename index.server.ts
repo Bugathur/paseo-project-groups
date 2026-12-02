@@ -4,11 +4,13 @@ import { createProjectIconReader } from "./server/project-icon";
 import { createWorkspaceActions } from "./server/workspace-actions";
 import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, removeProjectRpc } from "./shared/rpc";
 import { decorationsDocument, groupsDocument } from "./shared/settings";
+import { registerSync } from "./server/sync";
 
 export default function contribute(server: PluginServerContext) {
   // Host-scoped documents are stored by the daemon, so the server entry registers them.
-  server.registerSettings(groupsDocument);
-  server.registerSettings(decorationsDocument);
+  const groups = server.registerSettings(groupsDocument);
+  const decorations = server.registerSettings(decorationsDocument);
+  registerSync(server, groups, decorations);
   const projects = createProjectActions();
   server.handle(removeProjectRpc, projects.removeProject);
   server.handle(projectIdsRpc, projects.projectIds);

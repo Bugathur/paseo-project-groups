@@ -227,7 +227,9 @@ function makeHarness({
       return {
         status: "ready",
         revision: "a1",
-        values: doc.schema.parse(doc.id === "appearance" ? appearance : {}),
+        // Most relationship tests intentionally exercise the traditional expanded project view.
+        values: doc.schema.parse(doc.id === "appearance"
+          ? { groupByHost: false, compactProjects: false, ...appearance } : {}),
         saving: false,
         saveError: null,
         save: async () => true,
@@ -281,7 +283,9 @@ function makeHarness({
     "@getpaseo/plugin": {
       defineSettings: (config) => config,
       defineRpc: (config) => config,
+      defineSubscription: (config) => config,
     },
+    "./client/sync-installation": { registerSyncInstallation: () => () => {} },
     "@getpaseo/plugin/client": sdkClient,
     "@getpaseo/plugin/client/ui": sdkUi,
     "@tanstack/react-query": {
@@ -291,15 +295,17 @@ function makeHarness({
 
   const entry = load("index.client.tsx").default;
   let SidebarComponent = null;
+  const settingsScreens = [];
   entry({
     openSettings() {},
-    addSettingsScreen() { return () => {}; },
+    addSettingsScreen(contribution) { settingsScreens.push(contribution.id); return () => {}; },
     addSidebarView(contribution) {
       SidebarComponent = contribution.Component;
       return () => {};
     },
   });
   assert.ok(SidebarComponent, "index.client.tsx should register the sidebar view");
+  assert.deepEqual(settingsScreens, ["appearance", "synchronization"], "Appearance is the first/default settings screen");
 
   let viewProps = {
     theme,
@@ -494,9 +500,17 @@ test("nested groups render recursively and collapsed parents hide their descenda
   assert.equal(textOf(renderer.toJSON()).includes("MOM"), false);
 });
 
-test("host sections and compact rows retain workspace navigation and separate hosts", (t) => {
+test("fresh appearance defaults enable host sections and compact rows while preserving saved opt-outs", (t) => {
+  const load = createLoader({ "@getpaseo/plugin": { defineSettings: (definition) => definition } });
+  const schema = load("shared/settings.ts").appearanceDocument.schema;
+  const defaults = schema.parse({});
+  assert.equal(defaults.groupByHost, true);
+  assert.equal(defaults.compactProjects, true);
+  const saved = schema.parse({ groupByHost: false, compactProjects: false });
+  assert.equal(saved.groupByHost, false);
+  assert.equal(saved.compactProjects, false);
   const data = sampleCrossProjectData();
-  const h = makeHarness({ ...data, appearance: { groupByHost: true, compactProjects: true } });
+  const h = makeHarness({ ...data, appearance: defaults });
   const renderer = h.mount(); t.after(() => h.unmount());
   const text = textOf(renderer.toJSON());
   assert.ok(text.includes("MacBook")); assert.ok(text.includes("Linux Box"));
