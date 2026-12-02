@@ -18,7 +18,7 @@ This is a fork of [topar12/paseo-project-groups](https://github.com/topar12/pase
 | Workspace path tooltip | Hover over a workspace row; available automatically |
 | Hidden empty **Ungrouped** sections | Automatic; sections reappear as drop targets while dragging a project |
 
-The new title mode, host grouping, and compact rows must be enabled manually. Host grouping and compact rows are off by default and can be configured independently.
+The new title mode must be enabled manually. Host grouping and compact rows are enabled by default on a fresh installation and can be configured independently in **Appearance**. Previously saved choices are preserved. **Appearance** is the first settings tab and opens by default.
 
 The menu names below refer to the English interface. The plugin itself supports English, Korean, and Simplified Chinese.
 

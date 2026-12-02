@@ -62,8 +62,8 @@ export const appearanceDocument = defineSettings({
     showProjectIcons: z.boolean().default(true),
     /** With several hosts connected, a host name tag after each project in a group. */
     showHostTags: z.boolean().default(true),
-    groupByHost: z.boolean().default(false),
-    compactProjects: z.boolean().default(false),
+    groupByHost: z.boolean().default(true),
+    compactProjects: z.boolean().default(true),
     showStatusDots: z.boolean().default(true),
     /** A folded project or group shows its most urgent workspace status on its icon. */
     showFoldedStatus: z.boolean().default(true),

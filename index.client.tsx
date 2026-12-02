@@ -25,16 +25,16 @@ export default function contribute(client: PluginClientContext) {
   const cleanups = [
     registerSyncInstallation(client),
     client.addSettingsScreen({
-      id: "synchronization",
-      title: "Synchronization",
-      icon: "RefreshCw",
-      Component: SyncSettings,
-    }),
-    client.addSettingsScreen({
       id: APPEARANCE_SETTINGS_ID,
       title: messages.message("plugin.settingsTitle"),
       icon: "SlidersHorizontal",
       Component: AppearanceSettings,
+    }),
+    client.addSettingsScreen({
+      id: "synchronization",
+      title: "Synchronization",
+      icon: "RefreshCw",
+      Component: SyncSettings,
     }),
     client.addSidebarView({
       id: "project-groups",
