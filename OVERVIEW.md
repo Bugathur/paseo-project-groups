@@ -13,6 +13,8 @@ The second screenshot shows both steps. To go back, set View to Default view. Yo
 
 ## Making groups
 
+On desktop/web, the folder-plus button on a group header opens Paseo's standard Add project flow and assigns the selected/created project to that group. It works for nested and folded groups, uses the exact host/project result, and clears the assignment on cancellation.
+
 Click **New group** at the top of the sidebar and type a name. Then drag projects onto it.
 
 - Drop a project on a group header to add it to the end of that group.
@@ -27,6 +29,10 @@ The fold button in the toolbar folds every group, Ungrouped section, project and
 Folding a project or group hides its workspaces but not their status. The folded row shows the most urgent one on its icon: needs input, failed, running, or ready to review. Ungrouped does the same. If the workspace you have open is inside, the folded row also gets a light fill, so you can see where it went.
 
 The ⋯ button on a project moves it to another group, puts it under another project, starts a new workspace, opens its Project settings, copies its path or removes it. The ⋯ button on a workspace renames it, sets its labels, marks it as read or unread, pins it, copies the path or branch, or archives it. Project settings opens in the desktop app and in a browser; the phone app has no such item, because the plugin can't open that page there.
+
+In compact `project: workspace` rows, the workspace's ⋯ also opens the owning project's actions through **Project: name →**. The left grip is only for dragging the project. Group and parent-project destinations are separate searchable steps. On desktop/web, the chat button immediately left of ⋯ opens Paseo's standard new-agent draft in that workspace, just like **+ → Agent**. Paseo handles model selection and creates the agent on the first message, with no plugin-specific creation dialog.
+
+Use the pencil in a project/workspace menu header, or double-click its title, to rename it in place. Enter/checkmark saves; Escape/cancel discards the draft. Existing rename/settings actions remain. A project with no active workspaces has its own chat button, opening the standard first-workspace setup for that project; pinned and hidden background workspaces do not count as empty.
 
 ## Sub-projects
 

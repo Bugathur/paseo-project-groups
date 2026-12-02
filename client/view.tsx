@@ -82,21 +82,13 @@ import { bindSidebarKeys } from "./web";
 import { ChatTitles } from "./chat-title";
 import { groupAncestors, groupParent, groupPath, moveGroupInto } from "./group-tree";
 import { WorkspaceTooltipProvider, useWorkspaceTooltip } from "./workspace-tooltip";
+import { navigateTo } from "./navigation";
+import { useGroupProjectCreation } from "./group-project-creation";
+import { useRevealActiveWorkspace } from "./reveal-active-workspace";
 
 const UNGROUPED_KEY = "u";
 const WEB = Platform.OS === "web";
 
-/** No plugin API opens it; on web the app's router follows a pushed URL without a reload. */
-function navigateTo(path: string) {
-  // The plugin builds without DOM types.
-  const browser = globalThis as unknown as {
-    history: { pushState(state: null, unused: string, url: string): void };
-    dispatchEvent(event: unknown): void;
-    PopStateEvent: new (type: string) => unknown;
-  };
-  browser.history.pushState(null, "", path);
-  browser.dispatchEvent(new browser.PopStateEvent("popstate"));
-}
 const EMPTY_GROUPS: readonly ProjectGroup[] = [];
 const EMPTY_KEYS: readonly string[] = [];
 const EMPTY_PARENTS: Parents = {};
@@ -109,7 +101,7 @@ type Theme = PluginSidebarViewProps["theme"];
 
 type Dialog =
   | { kind: "group-menu"; group: ProjectGroup }
-  | { kind: "project"; reference: ProjectRef }
+  | { kind: "project"; reference: ProjectRef; workspace?: WorkspaceRef }
   | { kind: "remove-project"; reference: ProjectRef }
   | { kind: "workspace"; reference: WorkspaceRef }
   | { kind: "delete-group"; group: ProjectGroup }
@@ -644,6 +636,39 @@ function GroupsList(view: PluginSidebarViewProps) {
     [collapsed, collapsedList, layoutSaver, layoutState.status],
   );
 
+  const projectCreation = useGroupProjectCreation({
+    projects, groups, parents, ready: groupsState.status === "ready", save: savePlacement, reveal,
+  });
+
+  const revealProject = useCallback((project: string) => {
+    const containingProject = parents[project];
+    const section = sectionOf(layout, project);
+    const folds = [`p:${project}`, ...(containingProject ? [`p:${containingProject}`] : [])];
+    if (section !== undefined) {
+      folds.push(section === null ? ungroupedKeyOf(project) : `g:${section}`);
+      if (section) {
+        folds.push(...groupAncestors(groups, section).map(id => `g:${id}`));
+        const hostId = byKey.get(containingProject ?? project)?.hostId ?? parseProjectKey(project)?.hostId;
+        if (hostId) folds.push(`h:${JSON.stringify([section, hostId])}`);
+      }
+    }
+    reveal(folds);
+  }, [parents, layout, ungroupedKeyOf, groups, byKey, reveal]);
+
+  const openProjectWorkspace = useCallback((reference: ProjectRef) => {
+    // Reveal before leaving for the native form too: the sidebar may remount on its return.
+    revealProject(reference.key);
+    view.navigation.openProject(reference);
+  }, [revealProject, view.navigation]);
+
+  useRevealActiveWorkspace({
+    workspaceKey: view.active.workspace?.key ?? null,
+    projectKey: view.active.workspace ? workspaceProjects.get(view.active.workspace.key) : undefined,
+    projectKeys: workspaceProjects.values(),
+    ready: groupsState.status === "ready" && layoutState.status === "ready",
+    reveal: revealProject,
+  });
+
   const onDrop = useCallback(
     (subject: DragSubject, target: DropTarget) => {
       if (subject.kind === "project") {
@@ -1000,6 +1025,7 @@ function GroupsList(view: PluginSidebarViewProps) {
         view={view}
         onToggle={toggleProject}
         onMenu={openProjectMenu}
+        onCreateWorkspace={openProjectWorkspace}
         renderWorkspace={renderWorkspace}
         // Inside a host's own Ungrouped section the header already names the host.
         hostLabel={multiHost && look.showHostTags && !look.groupByHost && groupId !== null ? hostLabel(reference.hostId) : null}
@@ -1025,6 +1051,8 @@ function GroupsList(view: PluginSidebarViewProps) {
         renaming={renamingId === group.id} dragging={draggingKey === group.id} view={view}
         onToggle={toggleGroup} onStartRename={setRenamingId} onRename={rename}
         onCancelRename={cancelRename} onDelete={requestDelete}
+        onAddProject={WEB ? selected => projectCreation.start(selected.id) : undefined}
+        addingProject={projectCreation.busy}
         onMenu={(selected) => setDialog({ kind: "group-menu", group: selected })} />
       {folded ? null : <>
         {children.map((child, position) => renderGroup(child, depth + 1, position))}
@@ -1148,6 +1176,7 @@ function GroupsList(view: PluginSidebarViewProps) {
         {dialog?.kind === "project" ? (
           <ProjectMenuDialog
             reference={dialog.reference}
+            onBack={dialog.workspace ? () => setDialog({ kind: "workspace", reference: dialog.workspace! }) : undefined}
             groups={groups}
             parents={parents}
             parentChoices={parentChoices(dialog.reference)}
@@ -1157,7 +1186,7 @@ function GroupsList(view: PluginSidebarViewProps) {
             onUnnest={() => unnest(dialog.reference)}
             onNewWorkspace={() => {
               setDialog(null);
-              view.navigation.openProject(dialog.reference);
+              openProjectWorkspace(dialog.reference);
             }}
             onOpenSettings={WEB ? () => openProjectSettings(dialog.reference) : undefined}
             onDecorate={(name) =>
@@ -1179,6 +1208,7 @@ function GroupsList(view: PluginSidebarViewProps) {
         {dialog?.kind === "workspace" ? (
           <WorkspaceMenuDialog
             reference={dialog.reference}
+            onOpenProject={(reference) => setDialog({ kind: "project", reference, workspace: dialog.reference })}
             theme={view.theme}
             onDecorate={(name) =>
               setDialog({ kind: "decorate", target: { kind: "workspaces", key: dialog.reference.key, name } })

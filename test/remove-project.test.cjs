@@ -73,3 +73,19 @@ test("project ids come from the daemon itself and fail on an unexpected answer",
   const broken = { ...daemon, listProjects: async () => ({ error: "nope" }) };
   await assert.rejects(createProjectActions(async () => broken).projectIds(), /Unexpected answer/);
 });
+
+test("project rename uses the owning daemon, supports resetting and releases the connection on failure", async () => {
+  const { daemon, calls } = fakeDaemon();
+  const renamed = [];
+  daemon.renameProject = async (id, name) => { renamed.push([id, name]); return { customName: name }; };
+  const actions = createProjectActions(async () => daemon);
+  assert.deepEqual(plain(await actions.renameProject({ hostId: "srv_local", projectId: "prj_a", customName: "New name" })), { customName: "New name" });
+  await actions.renameProject({ hostId: "srv_local", projectId: "prj_a", customName: null });
+  await assert.rejects(actions.renameProject({ hostId: "srv_other", projectId: "prj_a", customName: "Wrong" }), /does not belong/);
+  await assert.rejects(actions.renameProject({ hostId: "srv_local", projectId: "missing", customName: "Wrong" }), /does not belong/);
+  assert.deepEqual(renamed, [["prj_a", "New name"], ["prj_a", null]]);
+  daemon.renameProject = async () => { throw new Error("offline"); };
+  await assert.rejects(actions.renameProject({ hostId: "srv_local", projectId: "prj_a", customName: "Fail" }), /offline/);
+  assert.equal(calls.closed, 5);
+  assert.deepEqual(calls.removed, []);
+});

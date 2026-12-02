@@ -1,0 +1,37 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { test } = require("node:test");
+const ts = require("typescript");
+function load(shared = {}) {
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client/project-actions.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText, { exports, globalThis: shared, require: () => ({}) });
+  return exports;
+}
+
+test("project renaming resolves the owning host across independently loaded installations without waiting for offline peers", async () => {
+  const shared = {};
+  const a = load(shared).getProjectActionRouter(), b = load(shared).getProjectActionRouter();
+  assert.equal(a, b);
+  a.register({ identity: () => new Promise(() => {}), rename: () => assert.fail("offline peer") });
+  a.register({ identity: async () => ({ serverId: "local" }), rename: () => assert.fail("wrong host, same project ID") });
+  const received = [];
+  b.register({ identity: async () => ({ serverId: "remote" }), rename: async input => { received.push(input); return { customName: input.customName }; } });
+  const result = await a.rename({ hostId: "remote", id: "same-id" }, "Renamed");
+  assert.equal(result.customName, "Renamed");
+  assert.deepEqual(JSON.parse(JSON.stringify(received)), [{ hostId: "remote", projectId: "same-id", customName: "Renamed" }]);
+});
+
+test("unregistered adapters cannot handle late identity responses and missing hosts fail without mutating another host", async () => {
+  const { createProjectActionRouter } = load();
+  const router = createProjectActionRouter();
+  let resolve;
+  const remove = router.register({ identity: () => new Promise(done => { resolve = done; }), rename: () => assert.fail("unregistered adapter") });
+  const rename = router.rename({ hostId: "remote", id: "project" }, null);
+  remove(); resolve({ serverId: "remote" });
+  await assert.rejects(rename, /host is unavailable/);
+  await assert.rejects(router.rename({ hostId: "remote", id: "project" }, "Name"), /host is unavailable/);
+});

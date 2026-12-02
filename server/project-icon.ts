@@ -20,6 +20,7 @@ export interface LocalDaemon extends IconDaemon {
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>;
   listProjects(): Promise<{ projects?: readonly { projectId?: unknown }[] }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
+  renameProject(projectId: string, customName: string | null): Promise<{ customName: string | null }>;
   listWorkspaceLabels(): Promise<{ labels: readonly { name: string; color: string }[] }>;
   clearWorkspaceAttention(workspaceId: string): Promise<void>;
   markWorkspaceUnread(workspaceId: string): Promise<void>;

@@ -33,7 +33,7 @@ function harness(initial = {}) {
     "./save": { useSettingsSaver: () => saver, stableJson: JSON.stringify },
     "@getpaseo/plugin/client": {
       useSettings: () => ready ? ({ status: "ready", revision: String(saves.length), values: { selected } }) : ({ status: "loading" }),
-      useAgents: () => agents.map(a => a.ref),
+      useAgents: query => agents.filter(query.where).map(a => a.ref),
       useAgent: (reference, selector) => {
         const found = agents.find(a => a.ref.key === reference.key);
         return found ? selector ? selector(found) : found : null;
@@ -147,4 +147,41 @@ test("saved selection restores after remount and missing or empty titles fall ba
   await restored.update(1, { title: "  " }, null); assert.equal(restored.title(w1), null);
   await restored.remove(1); assert.equal(restored.title(w1), null);
   await restored.unmount();
+});
+
+test("the first chat seeds a new workspace title during native draft handoff without clicking its tab", async () => {
+  const h = harness(); await h.mount();
+  await h.remove(1); // The workspace now has exactly one root chat; the other host has its own.
+  await h.update(null, {}, null);
+  assert.equal(h.title(w1), "a");
+  assert.equal(h.title(w2), null);
+  const writes = h.saves.length;
+  await h.update(0, { title: "Generated first-chat title", status: "idle" }, null);
+  assert.equal(h.title(w1), "Generated first-chat title");
+  assert.equal(h.saves.length, writes, "later title changes stay subscribed without rewriting selection");
+  await h.unmount();
+});
+
+test("handoff seeding never guesses among multiple chats or replaces a saved selection", async () => {
+  const h = harness(); await h.mount();
+  await h.update(null, {}, null);
+  assert.equal(h.title(w1), null);
+  await h.unmount();
+  const saved = harness({ [w1.key]: agent(w1, "a").ref }); await saved.mount();
+  await saved.remove(0); // One remaining candidate, but it must not replace the saved choice.
+  await saved.update(null, {}, null);
+  assert.equal(saved.title(w1), null);
+  assert.equal(saved.saves.length, 0);
+  await saved.unmount();
+});
+
+test("a failed first-chat seed does not repeatedly retry while focus is still absent", async () => {
+  const h = harness(); await h.mount(); await h.remove(1); h.deferSaves();
+  await h.update(null, {}, null);
+  assert.equal(h.title(w1), "a");
+  await h.finishSave(false);
+  assert.equal(h.title(w1), null);
+  await h.update(0, { title: "New title" }, null);
+  assert.equal(h.title(w1), null);
+  await h.unmount();
 });

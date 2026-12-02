@@ -70,6 +70,14 @@ After making your own changes to an already installed checkout, also run `paseo 
 
 ## New features in detail
 
+### Add a project directly to a group
+
+On desktop/web, each group header, including nested and collapsed groups, has a **FolderPlus** button labeled **Add project to name**. It opens Paseo's standard **Add project** flow: host selection, directory search/browsing, GitHub cloning or a new directory, according to host/client capabilities.
+
+The successful result is assigned to that group using its exact host and project ID, never by guessing from newly listed projects. Ancestor groups and the host section unfold. Existing projects move without duplication; cancellation clears the pending assignment, and deleted groups are not recreated. Paseo's subsequent workspace setup remains unchanged: cancelling the first workspace does not undo project membership.
+
+The current SDK has no Add project action, so a desktop/web adapter activates the native sidebar action, including its overflow-menu variant. It does not replace the creation UI or rewrite the URL. This button is currently hidden on iOS/Android.
+
 ### Workspace titles from running chats
 
 **Enable it:** **Display → Title → Last selected chat title**. The same option is available under **Display → Settings… → Workspaces → Workspace title**.
@@ -117,13 +125,27 @@ my-app: Fix login screen
 my-app: Update dependencies
 ```
 
-A project grip remains on the left: clicking it opens the project menu, and dragging it moves the entire project. Each workspace keeps its own menu on the right. Empty and collapsed projects retain their normal project row.
+A project grip remains on the left for dragging the entire project; clicking it no longer opens a menu. The single **⋯** menu on the right contains workspace actions followed by **Project: name →** for project-wide actions. Group and parent-project choices open separate searchable steps with a **Back** button. Empty and collapsed projects retain their normal project row and menu.
+
+On desktop and in the browser, the **MessageSquarePlus** button immediately left of **⋯** is a shortcut to Paseo's **+ → Agent** action. It opens a fresh draft tab in the clicked row's workspace on its host. Model selection, settings and message entry use Paseo's normal composer; the agent is created when the first message is submitted. The plugin has no separate model picker and copies no neighboring chat settings. The button is hidden on iOS/Android because the current SDK exposes no draft-tab navigation.
+
+A project with no non-archiving workspaces also has **MessageSquarePlus** beside its existing **+** button. It opens Paseo's native first-workspace-and-chat form for that project and host. Hidden background and pinned workspaces still count, so filters do not make a project appear empty.
+
+Creating the first workspace reveals its project automatically. In chat-title mode, an active workspace's sole normal root chat can seed a missing title selection during draft handoff, before Paseo reports chat focus. Its generated title then updates without an extra click. Saved choices are preserved, multiple chats are never guessed between, and later manual folding is respected.
+
+A desktop/web adapter activates Paseo's native **+ → Agent** controls by their UI identifiers. A different workspace is opened first through `navigation.openWorkspace`; the current one needs no navigation. Opening a chat does not rewrite the URL/history, synthesize `popstate`, or dismiss the sidebar. If the native action is unavailable, the shortcut reports an error without falling back to URL navigation.
+
+### Quick renaming in menus
+
+The project/workspace **⋯** menu header has a pencil button. Click it or double-click the title to edit the name in place. **Enter** or the checkmark saves; **Escape** or the editor's cancel button discards the draft. Blurring does not save. Failures keep the draft available for retry. An empty field resets the custom name; an unchanged automatic name is not pinned as a custom one.
+
+This changes Paseo's display name, never the folder or Git branch. Project renaming uses the plugin's RPC on the owning host, which needs the updated plugin installed/loaded. The existing workspace **Rename** action and project editing through **Project settings** remain available.
 
 Compact mode can be combined with nested groups and host sections. For a denser list, the inherited **Text and spacing → Row spacing → Compact** setting also adjusts row height.
 
 ### Custom colors
 
-**Use it:** open the decoration dialog through a group's icon or menu, **Change icon and color** in a project's menu, or the color action in a workspace's menu.
+**Use it:** open the decoration dialog through a group's icon or menu, **Project icon and color…** in a project's menu, or **Workspace color…** in a workspace's menu.
 
 Instead of a single small palette, you get:
 

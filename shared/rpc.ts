@@ -22,6 +22,13 @@ export const projectIdsRpc = defineRpc({
   output: z.object({ serverId: z.string(), projectIds: z.array(z.string()) }),
 });
 
+/** Rename Paseo's project display name, never its folder. Null resets its custom name. */
+export const renameProjectRpc = defineRpc({
+  name: "project.rename",
+  input: z.object({ hostId: z.string().min(1), projectId: z.string().min(1), customName: z.string().trim().min(1).nullable() }),
+  output: z.object({ customName: z.string().nullable() }),
+});
+
 /** Paseo's uploaded or discovered icon. SVGs use the host renderer on native clients too. */
 export const projectIconSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("image"), uri: z.string() }),
