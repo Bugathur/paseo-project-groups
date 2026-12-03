@@ -13,7 +13,8 @@ import {
 import { Icon, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
-import { projectIdsRpc, removeProjectRpc } from "../shared/rpc";
+import { projectIdsRpc } from "../shared/rpc";
+import { getProjectActionRouter } from "./project-actions";
 import {
   appearanceDocument,
   decorationsDocument,
@@ -357,7 +358,6 @@ function GroupsList(view: PluginSidebarViewProps) {
   const { hide: hideTooltip } = useWorkspaceTooltip();
   const { groupsState, decorationsState } = useSyncedConfiguration();
   const layoutState = useSettings(layoutDocument);
-  const removeProjectCall = useRpc(removeProjectRpc);
   const projectIdsCall = useRpc(projectIdsRpc);
   const toast = useToast();
   const t = useT();
@@ -921,7 +921,7 @@ function GroupsList(view: PluginSidebarViewProps) {
     async (reference: ProjectRef, workspaceKeys: readonly string[]) => {
       setRemoving(true);
       try {
-        const result = await removeProjectCall({ projectId: reference.id, hostId: reference.hostId });
+        const result = await getProjectActionRouter().remove(reference);
         setDialog(null);
         toast.show(
           result.removedWorkspaceIds.length
@@ -943,7 +943,7 @@ function GroupsList(view: PluginSidebarViewProps) {
         setRemoving(false);
       }
     },
-    [groups, order, parents, removeProjectCall, saveDecorations, savePlacement, t, toast, withoutDecorations],
+    [groups, order, parents, saveDecorations, savePlacement, t, toast, withoutDecorations],
   );
 
   if (groupsState.status === "loading" || layoutState.status === "loading") {
