@@ -14,7 +14,7 @@ import { Icon, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
 import { projectIdsRpc } from "../shared/rpc";
-import { getProjectActionRouter } from "./project-actions";
+import { removeProject } from "./remove-project";
 import {
   appearanceDocument,
   decorationsDocument,
@@ -921,7 +921,7 @@ function GroupsList(view: PluginSidebarViewProps) {
     async (reference: ProjectRef, workspaceKeys: readonly string[]) => {
       setRemoving(true);
       try {
-        const result = await getProjectActionRouter().remove(reference);
+        const result = await removeProject(reference);
         setDialog(null);
         toast.show(
           result.removedWorkspaceIds.length
