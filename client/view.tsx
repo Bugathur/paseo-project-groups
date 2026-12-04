@@ -1026,6 +1026,7 @@ function GroupsList(view: PluginSidebarViewProps) {
         onToggle={toggleProject}
         onMenu={openProjectMenu}
         onCreateWorkspace={openProjectWorkspace}
+        onRemove={(reference) => setDialog({ kind: "remove-project", reference })}
         renderWorkspace={renderWorkspace}
         // Inside a host's own Ungrouped section the header already names the host.
         hostLabel={multiHost && look.showHostTags && !look.groupByHost && groupId !== null ? hostLabel(reference.hostId) : null}

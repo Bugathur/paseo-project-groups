@@ -819,6 +819,7 @@ export function ProjectBlock({
   onToggle,
   onMenu,
   onCreateWorkspace,
+  onRemove,
   renderWorkspace,
   hostLabel = null,
   children,
@@ -835,6 +836,7 @@ export function ProjectBlock({
   onToggle: (key: string) => void;
   onMenu: (reference: ProjectRef) => void;
   onCreateWorkspace?: (reference: ProjectRef) => void;
+  onRemove?: (reference: ProjectRef) => void;
   renderWorkspace: (workspace: WorkspaceRef, indent: number, projectPrefix?: string) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
@@ -948,8 +950,8 @@ export function ProjectBlock({
             {hostLabel ? <HostTag label={hostLabel} theme={view.theme} /> : null}
           </View>
           <RowActions
-            show={hover.show}
-            slots={empty ? 3 : 2}
+            show={hover.show || empty}
+            slots={empty ? (onRemove ? 4 : 3) : 2}
             iconSize={look.icon}
             detail={
               collapsed && workspaces.length + subProjects.length ? (
@@ -973,6 +975,14 @@ export function ProjectBlock({
               color={muted}
               size={look.icon}
               onPress={create}
+              onHoverIn={hover.onHoverIn}
+            /> : null}
+            {empty && onRemove ? <ActionButton
+              icon="Trash2"
+              label={t("project.remove")}
+              color={muted}
+              size={look.icon}
+              onPress={() => onRemove(reference)}
               onHoverIn={hover.onHoverIn}
             /> : null}
             <ActionButton
