@@ -21,7 +21,6 @@ function load(file) {
   const factory = vm.runInThisContext(`(function(require,exports){${compiled(file)}\n})`);
   factory(name => {
     if (name === "@getpaseo/plugin") return plugin;
-    if (name === "./project-icon") return { connectLocalDaemon() { throw new Error("Unexpected daemon connection"); } };
     if (name.startsWith(".")) return load(path.normalize(path.join(path.dirname(file), name + ".ts")));
     return require(name);
   }, exports);

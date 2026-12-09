@@ -1,11 +1,7 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const ts = require("typescript");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const theme = { colors: { foreground: "black", foregroundMuted: "gray", border: "gray", statusDanger: "red" } };
@@ -13,7 +9,6 @@ const t = (key, values) => values?.name ? `${key}:${values.name}` : key;
 const Modal = ({ icon, children, ...props }) => React.createElement("HostModal", props, icon, children);
 Modal.Content = ({ children }) => React.createElement("Content", null, children);
 function loader(overrides = {}) {
-  const cache = new Map();
   const modules = {
     react: React, "react/jsx-runtime": require("react/jsx-runtime"),
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable", Platform: { OS: "web" } },
@@ -21,19 +16,9 @@ function loader(overrides = {}) {
     "@getpaseo/plugin/client/ui": { Icon: "Icon", Modal, TextInput: "Input", useToast: () => ({ error() {}, show() {} }) },
     "./i18n": { useT: () => t }, "./labels": {}, "../shared/rpc": {}, ...overrides,
   };
-  function load(file) {
-    if (cache.has(file)) return cache.get(file);
-    const exports = {}; cache.set(file, exports);
-    vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client", file), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-    }).outputText, { exports, require: name => {
-      if (name in modules) return modules[name];
-      assert.ok(name.startsWith("./"), name);
-      return load(`${name.slice(2)}${name === "./editable-menu-modal" ? ".tsx" : ".ts"}`);
-    } });
-    return exports;
-  }
-  return load;
+  return require('./helpers/plugin.cjs').createClientLoader({
+    ...modules, './navigation-data': modules['@getpaseo/plugin/client'],
+  });
 }
 const button = (tree, label) => tree.root.findByProps({ accessibilityRole: "button", accessibilityLabel: label });
 const input = tree => tree.root.findByType("Input");

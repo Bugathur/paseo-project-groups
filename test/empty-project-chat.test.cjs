@@ -1,11 +1,7 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const ts = require("typescript");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function mount(workspaces = [], collapsed = false) {
@@ -28,10 +24,8 @@ function mount(workspaces = [], collapsed = false) {
     "./labels": {}, "./chat-title": {}, "./workspace-tooltip": {}, "./new-chat": {},
     "./provider-refresh": { ProviderRefreshButton: () => null },
   };
-  const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client/rows.tsx"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; } });
+  modules["./navigation-data"] = modules["@getpaseo/plugin/client"];
+  const exports = require('./helpers/plugin.cjs').createClientLoader(modules)('rows.tsx');
   let tree;
   act(() => { tree = create(React.createElement(exports.ProjectBlock, {
     reference: project, groupId: "g", nested: false, subProjects: [], collapsed, dragging: false,

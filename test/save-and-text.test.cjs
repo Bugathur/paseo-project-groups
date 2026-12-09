@@ -120,3 +120,26 @@ test("documents compare equal whatever their key order", () => {
   assert.equal(stableJson({ b: 1, a: [{ y: 2, x: null }] }), stableJson({ a: [{ x: null, y: 2 }], b: 1 }));
   assert.notEqual(stableJson({ a: 1 }), stableJson({ a: 2 }));
 });
+
+test("a snapshot cannot adopt a remote revision that arrived before its queued write starts", async () => {
+  let state = { revision: "r0", values: { collapsed: [] } };
+  const saver = createSettingsSaver(() => ({ status: "ready", ...state, save: async values => {
+    state = { revision: "written", values }; return true;
+  } }));
+  const pending = saver.save({ collapsed: ["stale-local"] });
+  state = { revision: "r1", values: { collapsed: ["remote"] } };
+  assert.equal(await pending, false);
+  assert.deepEqual(state.values, { collapsed: ["remote"] });
+});
+
+test("transforms rebase on a remote update and rapid operations retain both local changes", async () => {
+  let intervene = true;
+  const store = documentStore({ collapsed: [] }, { afterWrite() {
+    if (intervene) { intervene = false; store.remote({ collapsed: ["from-phone", "a"] }); }
+  } });
+  const saver = createSettingsSaver(store.read);
+  const a = saver.save(current => ({ collapsed: [...current.collapsed, "a"] }));
+  const b = saver.save(current => ({ collapsed: [...current.collapsed, "b"] }));
+  assert.deepEqual(await Promise.all([a, b]), [true, true]);
+  assert.deepEqual(store.stored(), { collapsed: ["from-phone", "a", "b"] });
+});

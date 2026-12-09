@@ -1,11 +1,7 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
 const { test } = require("node:test");
-const vm = require("node:vm");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const ts = require("typescript");
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,23 +63,7 @@ function loadClient(file, host = {}) {
     },
     "./web": { sidebarNavProps: () => ({}) },
   };
-  const source = readFileSync(path.join(__dirname, "..", "client", file), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020,
-      jsx: ts.JsxEmit.ReactJSX,
-    },
-  });
-  const exports = {};
-  vm.runInNewContext(outputText, {
-    exports,
-    require(name) {
-      assert.ok(name in modules, `Unexpected import: ${name}`);
-      return modules[name];
-    },
-  });
-  return exports;
+  return require('./helpers/plugin.cjs').createClientLoader({ ...modules, './navigation-data': host })(file);
 }
 
 const inputOf = (renderer) =>

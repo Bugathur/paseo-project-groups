@@ -1,11 +1,7 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
 const { test } = require("node:test");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
-const ts = require("typescript");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const theme = { colors: { foreground: "black", foregroundMuted: "gray", border: "gray" } };
@@ -25,14 +21,8 @@ function load(file, host, browser = {}) {
     "./editable-menu-modal": { EditableMenuModal: ({ children }) => React.createElement(Modal, null, children) },
     "./project-actions": {},
   };
-  const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, `../client/${file}`), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => {
-    if (["./model", "./group-tree", "./navigation", "./workspace-chat"].includes(name)) return load(`${name.slice(2)}.ts`, host, browser);
-    assert.ok(name in modules, name); return modules[name];
-  }, AbortController, setTimeout, clearTimeout, ...browser });
-  return exports;
+  return require('./helpers/plugin.cjs').createClientLoader({ ...modules, './navigation-data': host },
+    { AbortController, ...browser })(file);
 }
 const button = (tree, label) => tree.root.findByProps({ accessibilityRole: "button", accessibilityLabel: label });
 

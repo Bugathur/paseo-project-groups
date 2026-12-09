@@ -10,7 +10,7 @@ This is a fork of [topar12/paseo-project-groups](https://github.com/topar12/pase
 
 | Feature | How to enable or use it |
 | --- | --- |
-| Workspace title from the last selected running chat | **Display → Title → Last selected chat title** |
+| Workspace title from the last active chat | **Display → Title → Last active chat title** |
 | Nested groups | Group **⋯** menu → **Create subgroup**, or drag a group into another group |
 | Collapsible host sections inside groups | **Display → Settings… → Workspaces → Group projects by host** |
 | Compact `project: workspace` rows | **Display → Settings… → Workspaces → Compact project/workspace rows** |
@@ -78,19 +78,17 @@ The successful result is assigned to that group using its exact host and project
 
 The current SDK has no Add project action, so a desktop/web adapter activates the native sidebar action, including its overflow-menu variant. It does not replace the creation UI or rewrite the URL. This button is currently hidden on iOS/Android.
 
-### Workspace titles from running chats
+### Workspace titles from the last active chat
 
-**Enable it:** **Display → Title → Last selected chat title**. The same option is available under **Display → Settings… → Workspaces → Workspace title**.
+**Enable it:** **Display → Title → Last active chat title**. The same option is available under **Display → Settings… → Workspaces → Workspace title**.
 
-Instead of the usual workspace name, the sidebar shows the title of the chat you selected while its agent was running:
+The sidebar uses the visible chat with the most recent `lastActivityAt` from Paseo. Completed tasks count too: work started on an iPad is named on desktop without opening each chat, and vice versa.
 
-1. Open a chat in a workspace and start a task. When the active agent enters the `running` state, that chat becomes the title source.
-2. Switching to another already running chat in that workspace updates the label to that chat's title.
-3. Switching to an idle chat, terminal, or file does not replace the saved selection. The title remains after the task finishes.
+Selection is per host-qualified workspace. Background agents and hidden same-workspace helpers do not take over the title; an agent in a separate child workspace can name that workspace. Renames update the label. Deleting the source selects the next most recent chat; no chats or an empty latest title fall back to the workspace name.
 
-The selected chat is remembered separately for each workspace, including its host identity. Renaming that chat updates the sidebar label even when another chat, terminal, or workspace is open. If the chat is deleted, unavailable, or has an empty title, the usual workspace name is shown instead.
+With parallel chats, the most recently active agent wins, including agent responses. Creation time and ID break equal activity timestamps consistently across devices.
 
-The sidebar must be mounted to observe the selected chat's activity; activity missed while the client was closed is not reconstructed. The selection is stored separately for each client device. Actual workspace and branch names are not changed, and **Display → Show → Branch** remains independent.
+Selection is computed from shared Paseo data rather than saved device preferences. Actual workspace and branch names are not changed, and **Display → Show → Branch** remains independent.
 
 ### Nested groups
 
@@ -194,9 +192,9 @@ device cache, backups and recovery.
 | Groups, their hierarchy, project membership, and sub-projects | On the daemon; shared by its clients |
 | Colors and icons for groups, projects, and workspaces | On the daemon; shared by its clients |
 | Appearance, title mode, host sections, compact rows, and folding | Separately for each client device |
-| Selected chat for each workspace title | Separately for each client device, in the `chat-titles` document |
+| Title source for each workspace | Computed from shared Paseo agent activity |
 
-Existing groups, colors, and folding state are preserved when installing with the same `project-groups` ID. Chat titles store an agent reference; the text itself is read from Paseo and updates when the chat is renamed.
+Existing groups, colors, and folding state are preserved when installing with the same `project-groups` ID. The title source is determined by agent activity; the text itself is read from Paseo and updates when the chat is renamed.
 
 The plugin does not contact external services or launch other programs. Operations unavailable through the plugin API, such as removing a project, use a local connection to the daemon.
 
@@ -208,7 +206,9 @@ npm test
 npm run typecheck
 ```
 
-To check changes in Paseo, install the local checkout with the `project-groups` ID and reload the plugin as described above. Before finishing changes, run both local checks: `npm test` and `npm run typecheck`.
+To check changes in Paseo, install the local checkout with the `project-groups` ID and reload the plugin as described above. Before finishing changes, run `npm test`, `npm run typecheck` and `npm run lint` locally.
+
+`npm run lint` enforces a 600-line file limit, including tests, comments and blank lines. All files meet the limit; the extracted module structure is documented in [REFACTORING.md](REFACTORING.md).
 
 ## License
 

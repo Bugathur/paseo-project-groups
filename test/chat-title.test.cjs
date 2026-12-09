@@ -1,187 +1,145 @@
-const assert = require("node:assert/strict");
-const { test } = require("node:test");
-const { readFileSync } = require("node:fs");
-const vm = require("node:vm");
-const ts = require("typescript");
-const React = require("react");
-const { act, create } = require("react-test-renderer");
-globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const React = require('react');
+const { act, create } = require('react-test-renderer');
+const { createLoader } = require('./helpers/plugin.cjs');
 
-const ref = (kind, hostId, id) => ({ kind, hostId, id, key: `${kind}:${hostId}:${id}` });
-const w1 = ref("workspace", "one", "same");
-const w2 = ref("workspace", "two", "same");
-const agent = (workspace, id) => ({
-  ref: ref("agent", workspace.hostId, id), workspace, title: id, status: "idle",
-});
-
-function harness(initial = {}) {
-  let selected = initial;
-  let active = { agent: null, workspace: null };
-  let agents = [agent(w1, "a"), agent(w1, "b"), agent(w2, "a")];
-  let tree;
-  let ready = true;
-  let deferred = false;
-  const writes = [];
-  const saves = [];
-  const saver = { busy: () => writes.length > 0, save: async (values) => {
-    if (deferred) return new Promise(resolve => writes.push({ values, resolve }));
-    selected = values.selected; saves.push(selected); return true;
-  } };
-  const modules = {
-    react: React, "react/jsx-runtime": require("react/jsx-runtime"),
-    "../shared/settings": { chatTitlesDocument: {} },
-    "./save": { useSettingsSaver: () => saver, stableJson: JSON.stringify },
-    "@getpaseo/plugin/client": {
-      useSettings: () => ready ? ({ status: "ready", revision: String(saves.length), values: { selected } }) : ({ status: "loading" }),
-      useAgents: query => agents.filter(query.where).map(a => a.ref),
-      useAgent: (reference, selector) => {
-        const found = agents.find(a => a.ref.key === reference.key);
-        return found ? selector ? selector(found) : found : null;
-      },
-    },
-  };
-  const exports = {};
-  const source = readFileSync(require("node:path").join(__dirname, "../client/chat-title.tsx"), "utf8");
-  vm.runInNewContext(ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText, { exports, require: name => { assert.ok(modules[name], name); return modules[name]; } });
-  function Read({ workspace }) {
-    return React.createElement("title", { workspace: workspace.key, value: exports.useChatTitle(workspace.key) });
-  }
-  const render = () => React.createElement(exports.ChatTitles, { active },
-    React.createElement(Read, { workspace: w1 }), React.createElement(Read, { workspace: w2 }));
+const ref = (kind, hostId, id) => ({ kind, hostId, id, key: JSON.stringify([hostId, id]) });
+const w1 = ref('workspace', 'one', 'same');
+const w2 = ref('workspace', 'two', 'same');
+function agent(workspace, id, lastActivityAt, extra = {}) {
   return {
-    saves,
-    deferSaves() { deferred = true; },
-    async finishSave(success) {
-      await act(async () => {
-        const write = writes.shift();
-        if (success) { selected = write.values.selected; saves.push(selected); }
-        write.resolve(success);
-        tree.update(render());
-      });
-    },
-    async mount() { await act(async () => { tree = create(render()); }); },
-    async update(index, patch, focus = index) {
-      if (index !== null) agents[index] = { ...agents[index], ...patch };
-      active = focus === null ? { agent: null, workspace: w1 } :
-        { agent: agents[focus].ref, workspace: agents[focus].workspace };
-      await act(async () => { tree.update(render()); });
-    },
-    async remove(index) { agents.splice(index, 1); await act(async () => tree.update(render())); },
-    async focus(index, workspace = agents[index].workspace) {
-      active = { agent: agents[index].ref, workspace };
-      await act(async () => tree.update(render()));
-    },
-    async settingsReady(value) { ready = value; await act(async () => tree.update(render())); },
-    title(workspace) { return tree.root.findAllByType("title").find(n => n.props.workspace === workspace.key).props.value; },
-    async unmount() { await act(async () => tree.unmount()); },
-    saved() { return JSON.parse(JSON.stringify(selected)); },
+    ref: ref('agent', workspace.hostId, id), workspace, title: id, status: 'idle',
+    background: false, parentAgent: null, createdAt: '2026-01-01T00:00:00Z', lastActivityAt,
+    ...extra,
   };
 }
 
-test("focused running chats select immediately; idle and non-chat tabs retain selection", async () => {
-  const h = harness(); await h.mount();
-  await h.update(0, {}); assert.equal(h.saves.length, 0);
-  await h.update(0, { status: "running" }); assert.equal(h.title(w1), "a");
-  await h.update(1, {}); assert.equal(h.title(w1), "a");
-  await h.update(null, {}, null); assert.equal(h.title(w1), "a");
-  await h.update(1, { status: "running" }, null); assert.equal(h.title(w1), "a");
-  await h.update(1, {}); assert.equal(h.title(w1), "b");
-  await h.update(0, {}); assert.equal(h.title(w1), "a");
-  await h.update(1, {}); assert.equal(h.title(w1), "b");
-  await h.update(1, { status: "idle" });
-  assert.equal(h.title(w1), "b");
-  await h.update(1, { status: "running" }); assert.equal(h.title(w1), "b");
-  await h.unmount();
+function harness(initial, workspaces = [w1, w2]) {
+  let agents = initial;
+  const load = createLoader({
+    '@getpaseo/plugin/client': {
+      useAgents: query => {
+        const items = agents.filter(query.where).sort(query.orderBy);
+        const groups = new Map();
+        for (const item of items) {
+          const grouping = query.groupBy(item);
+          for (const key of typeof grouping === 'string' ? [grouping] : grouping) {
+            if (!groups.has(key)) groups.set(key, { key, items: [] });
+            groups.get(key).items.push(item.ref);
+          }
+        }
+        return [...groups.values()];
+      },
+      useAgent: (reference, select) => {
+        const found = agents.find(item => item.ref.key === reference.key);
+        return found ? select(found) : null;
+      },
+    },
+  });
+  const { ChatTitles, useChatTitle } = load('client/chat-title.tsx');
+  function Read({ workspace }) {
+    return React.createElement('title', { workspace: workspace.key, value: useChatTitle(workspace.key) });
+  }
+  const render = () => React.createElement(ChatTitles, null,
+    ...workspaces.map(workspace => React.createElement(Read, { key: workspace.key, workspace })));
+  let tree;
+  act(() => { tree = create(render()); });
+  return {
+    title: workspace => tree.root.findByProps({ workspace: workspace.key }).props.value,
+    update(next) { agents = next; act(() => tree.update(render())); },
+    remount() { act(() => tree.unmount()); act(() => { tree = create(render()); }); },
+    close() { act(() => tree.unmount()); },
+  };
+}
+
+test('completed work is named on first load in every workspace without opening its chat', () => {
+  const old = agent(w1, 'Old task', '2026-12-01T10:00:00Z');
+  const recent = agent(w1, 'iPad task', '2026-12-02T10:00:00Z');
+  const remote = agent(w2, 'Desktop task', '2026-12-03T10:00:00Z');
+  const h = harness([recent, old, remote]);
+  assert.equal(h.title(w1), 'iPad task');
+  assert.equal(h.title(w2), 'Desktop task');
+  h.close();
 });
 
-test("running status arriving before workspace focus is not lost", async () => {
-  const h = harness(); await h.mount();
-  await h.update(0, { status: "running" }, null);
-  await h.focus(0, w2); assert.equal(h.title(w1), null);
-  await h.focus(0, w1); assert.equal(h.title(w1), "a");
-  const count = h.saves.length;
-  await h.update(0, { title: "renamed" });
-  assert.equal(h.title(w1), "renamed"); assert.equal(h.saves.length, count);
-  await h.unmount();
+test('separate clients choose the same last active chat regardless of directory order and remounts', () => {
+  const old = agent(w1, 'Old task', '2026-12-01T10:00:00Z');
+  const recent = agent(w1, 'New task', '2026-12-02T10:00:00Z');
+  const ipad = harness([old, recent]);
+  const desktop = harness([recent, old]);
+  assert.equal(ipad.title(w1), 'New task');
+  assert.equal(desktop.title(w1), 'New task');
+  desktop.remount();
+  assert.equal(desktop.title(w1), 'New task');
+  ipad.close(); desktop.close();
 });
 
-test("settings readiness retries selection of the already running focused chat", async () => {
-  const h = harness(); await h.mount();
-  await h.settingsReady(false);
-  await h.update(0, { status: "running" }); assert.equal(h.saves.length, 0);
-  await h.settingsReady(true); assert.equal(h.title(w1), "a");
-  await h.unmount();
+test('remote activity replaces the title even when the previous agent is still running', () => {
+  const old = agent(w1, 'Old task', '2026-12-01T10:00:00Z', { status: 'running' });
+  const next = agent(w1, 'Other device', '2026-12-01T09:00:00Z');
+  const h = harness([old, next]);
+  assert.equal(h.title(w1), 'Old task');
+  const updated = { ...next, lastActivityAt: '2026-12-02T10:00:00Z' };
+  h.update([old, updated]);
+  assert.equal(h.title(w1), 'Other device');
+  h.close();
 });
 
-test("rapid A-B-A switches keep the newest selection when an older save fails", async () => {
-  const h = harness(); await h.mount(); h.deferSaves();
-  await h.update(0, { status: "running" });
-  await h.update(1, { status: "running" });
-  await h.update(0, {}); assert.equal(h.title(w1), "a");
-  await h.finishSave(true); assert.equal(h.title(w1), "a");
-  await h.finishSave(false); assert.equal(h.title(w1), "a");
-  await h.finishSave(true); assert.equal(h.title(w1), "a");
-  assert.equal(h.saved()[w1.key].id, "a");
-  await h.unmount();
-});
-
-test("host-qualified refs isolate identical workspace and agent IDs; rename and deletion are reactive", async () => {
-  const h = harness(); await h.mount();
-  await h.update(0, { status: "running" });
-  await h.update(2, { status: "running", title: "remote" });
-  assert.equal(h.title(w1), "a"); assert.equal(h.title(w2), "remote");
-  await h.update(0, { title: "renamed" }, 2);
-  assert.equal(h.title(w1), "renamed");
-  await h.remove(0); assert.equal(h.title(w1), null); assert.equal(h.title(w2), "remote");
-  await h.unmount();
-});
-
-test("saved selection restores after remount and missing or empty titles fall back", async () => {
-  const first = harness(); await first.mount();
-  await first.update(1, { status: "running" });
-  const saved = first.saved(); await first.unmount();
-  const restored = harness(saved); await restored.mount();
-  assert.equal(restored.title(w1), "b"); assert.equal(restored.saves.length, 0);
-  await restored.update(1, { title: "  " }, null); assert.equal(restored.title(w1), null);
-  await restored.remove(1); assert.equal(restored.title(w1), null);
-  await restored.unmount();
-});
-
-test("the first chat seeds a new workspace title during native draft handoff without clicking its tab", async () => {
-  const h = harness(); await h.mount();
-  await h.remove(1); // The workspace now has exactly one root chat; the other host has its own.
-  await h.update(null, {}, null);
-  assert.equal(h.title(w1), "a");
-  assert.equal(h.title(w2), null);
-  const writes = h.saves.length;
-  await h.update(0, { title: "Generated first-chat title", status: "idle" }, null);
-  assert.equal(h.title(w1), "Generated first-chat title");
-  assert.equal(h.saves.length, writes, "later title changes stay subscribed without rewriting selection");
-  await h.unmount();
-});
-
-test("handoff seeding never guesses among multiple chats or replaces a saved selection", async () => {
-  const h = harness(); await h.mount();
-  await h.update(null, {}, null);
+test('renames follow the chosen chat, and deleting it selects the next most recent chat', () => {
+  const old = agent(w1, 'Old task', '2026-12-01T10:00:00Z');
+  const recent = agent(w1, 'New task', '2026-12-02T10:00:00Z');
+  const h = harness([old, recent]);
+  h.update([old, { ...recent, title: 'Renamed' }]);
+  assert.equal(h.title(w1), 'Renamed');
+  h.update([old]);
+  assert.equal(h.title(w1), 'Old task');
+  h.update([]);
   assert.equal(h.title(w1), null);
-  await h.unmount();
-  const saved = harness({ [w1.key]: agent(w1, "a").ref }); await saved.mount();
-  await saved.remove(0); // One remaining candidate, but it must not replace the saved choice.
-  await saved.update(null, {}, null);
-  assert.equal(saved.title(w1), null);
-  assert.equal(saved.saves.length, 0);
-  await saved.unmount();
+  h.close();
 });
 
-test("a failed first-chat seed does not repeatedly retry while focus is still absent", async () => {
-  const h = harness(); await h.mount(); await h.remove(1); h.deferSaves();
-  await h.update(null, {}, null);
-  assert.equal(h.title(w1), "a");
-  await h.finishSave(false);
+test('background and same-workspace helpers do not override visible chats; cross-workspace children can name their workspace', () => {
+  const root = agent(w1, 'Root task', '2026-12-01T10:00:00Z');
+  const hidden = agent(w1, 'Hidden helper', '2026-12-03T10:00:00Z', { parentAgent: root.ref });
+  const background = agent(w1, 'Background helper', '2026-12-04T10:00:00Z', { background: true });
+  const child = agent(w2, 'Separate work', '2026-12-05T10:00:00Z', { parentAgent: hidden.ref });
+  const h = harness([root, hidden, background, child]);
+  assert.equal(h.title(w1), 'Root task');
+  assert.equal(h.title(w2), 'Separate work');
+  h.close();
+});
+
+test('identical workspace and agent IDs on different hosts have independent titles', () => {
+  const local = agent(w1, 'same-agent', '2026-12-01T10:00:00Z', { title: 'Host one' });
+  const remote = agent(w2, 'same-agent', '2026-12-02T10:00:00Z', { title: 'Host two' });
+  const h = harness([local, remote]);
+  assert.equal(h.title(w1), 'Host one');
+  assert.equal(h.title(w2), 'Host two');
+  h.update([local, { ...remote, title: 'Renamed remote' }]);
+  assert.equal(h.title(w1), 'Host one');
+  assert.equal(h.title(w2), 'Renamed remote');
+  h.close();
+});
+
+test('equal activity timestamps have deterministic creation-time and ID tie breakers', () => {
+  const first = agent(w1, 'a', '2026-12-02T10:00:00Z');
+  const second = agent(w1, 'b', '2026-12-02T10:00:00Z');
+  const h = harness([second, first]);
+  assert.equal(h.title(w1), 'a');
+  h.update([first, second]);
+  assert.equal(h.title(w1), 'a');
+  h.update([first, { ...second, createdAt: '2026-12-01T10:00:00Z' }]);
+  assert.equal(h.title(w1), 'b');
+  h.close();
+});
+
+test('an untitled most recent chat falls back to the workspace title rather than an older task', () => {
+  const old = agent(w1, 'Old task', '2026-12-01T10:00:00Z');
+  const recent = agent(w1, 'New task', '2026-12-02T10:00:00Z', { title: '  ' });
+  const h = harness([old, recent]);
   assert.equal(h.title(w1), null);
-  await h.update(0, { title: "New title" }, null);
-  assert.equal(h.title(w1), null);
-  await h.unmount();
+  h.update([old, { ...recent, title: 'Generated title' }]);
+  assert.equal(h.title(w1), 'Generated title');
+  h.close();
 });

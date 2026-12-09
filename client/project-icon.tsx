@@ -1,4 +1,5 @@
-import { useProject, useRpc, type ProjectRef } from "@getpaseo/plugin/client";
+import { useRpc, type ProjectRef } from "@getpaseo/plugin/client";
+import { useProject } from "./navigation-data";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -23,7 +24,7 @@ export function ProjectIcon({
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["project-groups", "project-icon", reference.hostId, reference.id, revision],
-    queryFn: () => readIcon({ hostId: reference.hostId, projectId: reference.id }),
+    queryFn: () => readIcon({ hostId: reference.hostId, projectId: reference.id, revision }),
     enabled: !icon,
     staleTime: Infinity,
     // A read can fail while the plugin is starting or reloading; try again before falling back.

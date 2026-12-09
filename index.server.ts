@@ -5,22 +5,22 @@ import { createWorkspaceActions } from "./server/workspace-actions";
 import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, removeProjectRpc, renameProjectRpc } from "./shared/rpc";
 import { decorationsDocument, groupsDocument } from "./shared/settings";
 import { registerSync } from "./server/sync";
+import { createDaemonConnection } from "./server/daemon";
 
 export default function contribute(server: PluginServerContext) {
   // Host-scoped documents are stored by the daemon, so the server entry registers them.
   const groups = server.registerSettings(groupsDocument);
   const decorations = server.registerSettings(decorationsDocument);
-  registerSync(server, groups, decorations);
-  const projects = createProjectActions();
+  const daemon = createDaemonConnection();
+  registerSync(server, groups, decorations, daemon);
+  const projects = createProjectActions(daemon);
   server.handle(removeProjectRpc, projects.removeProject);
   server.handle(projectIdsRpc, projects.projectIds);
   server.handle(renameProjectRpc, projects.renameProject);
-  const icons = createProjectIconReader();
+  const icons = createProjectIconReader(daemon);
   server.handle(projectIconRpc, icons.read);
-  const workspaces = createWorkspaceActions();
+  const workspaces = createWorkspaceActions(daemon);
   server.handle(labelCatalogRpc, workspaces.labels);
   server.handle(markWorkspaceRpc, workspaces.mark);
-  return async () => {
-    await Promise.all([icons.close(), workspaces.close()]);
-  };
+  return daemon.close;
 }
