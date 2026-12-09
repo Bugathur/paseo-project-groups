@@ -1,27 +1,42 @@
-import * as sdk from "@getpaseo/plugin/client";
+import {
+  useHosts,
+  useProject as useLiveProject,
+  useWorkspace as useLiveWorkspace,
+  useAgent as useLiveAgent,
+  useProjects as useLiveProjects,
+  useWorkspaces as useLiveWorkspaces,
+  useAgents as useLiveAgents,
+  type AgentRef,
+  type ProjectRef,
+  type WorkspaceRef,
+  type PluginHostSummary,
+  type Query,
+  type Group,
+} from "@getpaseo/plugin/client";
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { NavigationCache, type Entities, type Kind, type Membership } from "./navigation-cache";
 
 const Context = createContext<NavigationCache | null>(null);
 
-function ProjectObserver({ reference, cache }: { reference: sdk.ProjectRef; cache: NavigationCache }) {
-  const entity = sdk.useProject(reference);
+// Named host imports avoid esbuild's namespace getter interop in Hermes eval.
+function ProjectObserver({ reference, cache }: { reference: ProjectRef; cache: NavigationCache }) {
+  const entity = useLiveProject(reference);
   useLayoutEffect(() => { if (entity) cache.put("projects", entity); }, [cache, entity]);
   return null;
 }
-function WorkspaceObserver({ reference, cache }: { reference: sdk.WorkspaceRef; cache: NavigationCache }) {
-  const entity = sdk.useWorkspace(reference);
+function WorkspaceObserver({ reference, cache }: { reference: WorkspaceRef; cache: NavigationCache }) {
+  const entity = useLiveWorkspace(reference);
   useLayoutEffect(() => { if (entity) cache.put("workspaces", entity); }, [cache, entity]);
   return null;
 }
-function AgentObserver({ reference, cache }: { reference: sdk.AgentRef; cache: NavigationCache }) {
-  const entity = sdk.useAgent(reference);
+function AgentObserver({ reference, cache }: { reference: AgentRef; cache: NavigationCache }) {
+  const entity = useLiveAgent(reference);
   useLayoutEffect(() => { if (entity) cache.put("agents", entity); }, [cache, entity]);
   return null;
 }
 
 function HostMembership({ host, membership, cache }: {
-  host: sdk.PluginHostSummary; membership: Membership; cache: NavigationCache;
+  host: PluginHostSummary; membership: Membership; cache: NavigationCache;
 }) {
   useLayoutEffect(() => {
     // Paseo excludes offline hosts from collections without clearing their session.
@@ -33,18 +48,18 @@ function HostMembership({ host, membership, cache }: {
 }
 
 export function NavigationData({ cache, children }: { cache: NavigationCache; children: ReactNode }) {
-  const hosts = sdk.useHosts();
-  const projects = sdk.useProjects();
-  const workspaces = sdk.useWorkspaces();
-  const agents = sdk.useAgents();
+  const hosts = useHosts();
+  const projects = useLiveProjects();
+  const workspaces = useLiveWorkspaces();
+  const agents = useLiveAgents();
   const hostIds = JSON.stringify(hosts.map(host => host.serverId).sort());
-  useLayoutEffect(() => { cache.retainHosts(hosts); }, [cache, hostIds]);
   const membership = { projects, workspaces, agents };
-  const configured = new Set(hosts.map(host => host.serverId));
+  useLayoutEffect(() => { cache.retainHosts(hosts, { projects, workspaces, agents }); },
+    [cache, hostIds, projects, workspaces, agents]);
   return <Context.Provider value={cache}>
-    {projects.filter(ref => configured.has(ref.hostId)).map(reference => <ProjectObserver key={reference.key} reference={reference} cache={cache} />)}
-    {workspaces.filter(ref => configured.has(ref.hostId)).map(reference => <WorkspaceObserver key={reference.key} reference={reference} cache={cache} />)}
-    {agents.filter(ref => configured.has(ref.hostId)).map(reference => <AgentObserver key={reference.key} reference={reference} cache={cache} />)}
+    {projects.map(reference => <ProjectObserver key={reference.key} reference={reference} cache={cache} />)}
+    {workspaces.map(reference => <WorkspaceObserver key={reference.key} reference={reference} cache={cache} />)}
+    {agents.map(reference => <AgentObserver key={reference.key} reference={reference} cache={cache} />)}
     {hosts.map(host => <HostMembership key={host.serverId} host={host} membership={membership} cache={cache} />)}
     {children}
   </Context.Provider>;
@@ -58,7 +73,7 @@ function useCached<K extends Kind>(kind: K) {
   return useMemo(() => cache ? cache.values(kind) : null, [cache, kind, version]);
 }
 
-function entityHook<K extends Kind>(kind: K, original: typeof sdk.useProject | typeof sdk.useWorkspace | typeof sdk.useAgent) {
+function entityHook<K extends Kind>(kind: K, original: typeof useLiveProject | typeof useLiveWorkspace | typeof useLiveAgent) {
   return function useEntity(reference: { key: string } | string, selector?: (entity: Entities[K]) => unknown, equals?: (left: unknown, right: unknown) => boolean) {
     const items = useCached(kind);
     // Keep the SDK subscription for consumers outside this sidebar as well.
@@ -82,12 +97,12 @@ function shallowEqual(left: unknown, right: unknown) {
   ));
 }
 
-export const useProject = entityHook("projects", sdk.useProject) as typeof sdk.useProject;
-export const useWorkspace = entityHook("workspaces", sdk.useWorkspace) as typeof sdk.useWorkspace;
-export const useAgent = entityHook("agents", sdk.useAgent) as typeof sdk.useAgent;
+export const useProject = entityHook("projects", useLiveProject) as typeof useLiveProject;
+export const useWorkspace = entityHook("workspaces", useLiveWorkspace) as typeof useLiveWorkspace;
+export const useAgent = entityHook("agents", useLiveAgent) as typeof useLiveAgent;
 
 /** SDK-compatible filtering/grouping over full cached snapshots, including offline rows. */
-function project<K extends Kind>(snapshots: readonly Entities[K][], query: sdk.Query<Entities[K]>) {
+function project<K extends Kind>(snapshots: readonly Entities[K][], query: Query<Entities[K]>) {
   const items = snapshots.filter(item => (!query.hosts || query.hosts.includes(item.hostId)) && (!query.where || query.where(item)));
   const order = query.orderBy;
   if (typeof order === "function") items.sort(order);
@@ -103,7 +118,7 @@ function project<K extends Kind>(snapshots: readonly Entities[K][], query: sdk.Q
     });
   }
   if (!query.groupBy) return items.map(item => item.ref);
-  const groups = new Map<string, sdk.Group<Entities[K]["ref"]> & { items: Entities[K]["ref"][] }>();
+  const groups = new Map<string, Group<Entities[K]["ref"]> & { items: Entities[K]["ref"][] }>();
   for (const item of items) {
     const grouping = query.groupBy(item);
     const keys = typeof grouping === "string" || "key" in grouping ? [grouping] : grouping;
@@ -129,8 +144,8 @@ function sameResult(a: unknown, b: unknown): boolean {
   const left = Object.keys(a), right = Object.keys(b);
   return left.length === right.length && left.every(key => sameResult((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
-function collectionHook<K extends Kind>(kind: K, original: typeof sdk.useProjects | typeof sdk.useWorkspaces | typeof sdk.useAgents) {
-  return function useCollection(query: sdk.Query<Entities[K]> = {}) {
+function collectionHook<K extends Kind>(kind: K, original: typeof useLiveProjects | typeof useLiveWorkspaces | typeof useLiveAgents) {
+  return function useCollection(query: Query<Entities[K]> = {}) {
     const items = useCached(kind);
     const live = (original as (query: unknown) => unknown)(query);
     const next = items ? project(items, query) : live;
@@ -139,6 +154,6 @@ function collectionHook<K extends Kind>(kind: K, original: typeof sdk.useProject
     return items ? previous.current : live;
   };
 }
-export const useProjects = collectionHook("projects", sdk.useProjects) as typeof sdk.useProjects;
-export const useWorkspaces = collectionHook("workspaces", sdk.useWorkspaces) as typeof sdk.useWorkspaces;
-export const useAgents = collectionHook("agents", sdk.useAgents) as typeof sdk.useAgents;
+export const useProjects = collectionHook("projects", useLiveProjects) as typeof useLiveProjects;
+export const useWorkspaces = collectionHook("workspaces", useLiveWorkspaces) as typeof useLiveWorkspaces;
+export const useAgents = collectionHook("agents", useLiveAgents) as typeof useLiveAgents;
