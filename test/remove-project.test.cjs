@@ -24,9 +24,14 @@ function load(file, modules) {
   return exports;
 }
 
-const { createProjectActions, NOT_ON_THIS_DAEMON } = load("server/remove-project.ts", {
-  "./project-icon": { connectLocalDaemon: () => assert.fail("tests pass their own daemon") },
-});
+const { createProjectActions: createActions, NOT_ON_THIS_DAEMON } = load("server/remove-project.ts", {});
+function createProjectActions(connect) {
+  return createActions({ run: async operation => {
+    const daemon = await connect();
+    try { return await operation(daemon, send => send()); }
+    finally { await daemon.close(); }
+  } });
+}
 
 function fakeDaemon({ serverId = "srv_local", projects = ["prj_a", "prj_b"], removed = ["wks_1"] } = {}) {
   const calls = { removed: [], closed: 0 };
@@ -72,6 +77,10 @@ test("project ids come from the daemon itself and fail on an unexpected answer",
   });
   const broken = { ...daemon, listProjects: async () => ({ error: "nope" }) };
   await assert.rejects(createProjectActions(async () => broken).projectIds(), /Unexpected answer/);
+  for (const projects of [[{ projectId: "valid" }, { projectId: 123 }], [null], [{ projectId: " " }]]) {
+    const partial = { ...daemon, listProjects: async () => ({ projects }) };
+    await assert.rejects(createProjectActions(async () => partial).projectIds(), /Unexpected answer/);
+  }
 });
 
 test("project rename uses the owning daemon, supports resetting and releases the connection on failure", async () => {

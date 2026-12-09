@@ -1,13 +1,11 @@
 import {
   usePaseo,
-  useProject,
   useRpc,
-  useWorkspace,
-  useWorkspaces,
   type PluginSidebarViewProps,
   type ProjectRef,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
+import { useProject, useWorkspace, useWorkspaces } from "./navigation-data";
 import { Icon, Modal, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";

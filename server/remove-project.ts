@@ -1,75 +1,47 @@
-/// <reference types="node" />
 import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 import type { projectIdsRpc, removeProjectRpc, renameProjectRpc } from "../shared/rpc";
-import { connectLocalDaemon } from "./project-icon";
-
-/**
- * The daemon calls these handlers need. They go over the same local connection as icons and
- * labels, because the plugin API has no project removal. Running the `paseo` CLI instead failed
- * on some installs with `spawn EINVAL`, so nothing here starts a process.
- */
-export interface ProjectDaemon {
-  close(): Promise<void>;
-  getLastServerInfoMessage(): { serverId: string } | null;
-  listProjects(): Promise<{ projects?: readonly { projectId?: unknown }[] }>;
-  removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
-  renameProject(projectId: string, customName: string | null): Promise<{ customName: string | null }>;
-}
+import type { DaemonConnection, LocalDaemon } from "./daemon";
 
 export const NOT_ON_THIS_DAEMON =
   "This project is not on the daemon running the plugin. Remove it from the default sidebar view.";
 
-export function createProjectActions(
-  connect: () => Promise<ProjectDaemon> = () => connectLocalDaemon("cid_project_groups_projects"),
-) {
-  /** One short connection per call: removal and the parent check are rare. */
-  async function withDaemon<T>(call: (daemon: ProjectDaemon) => Promise<T>): Promise<T> {
-    const daemon = await connect();
-    try {
-      return await call(daemon);
-    } finally {
-      await daemon.close().catch(() => {});
-    }
+/** Absence is used to prune saved parent links: reject an entire malformed list. */
+async function ownProjects(daemon: LocalDaemon): Promise<RpcOutput<typeof projectIdsRpc>> {
+  const serverId = daemon.getLastServerInfoMessage()?.serverId;
+  const listed = (await daemon.listProjects())?.projects;
+  if (typeof serverId !== "string" || !serverId.trim() || !Array.isArray(listed)) throw new Error("Unexpected answer from the Paseo daemon.");
+  const projectIds: string[] = [];
+  for (const project of listed) {
+    const projectId = project?.projectId;
+    if (typeof projectId !== "string" || !projectId.trim()) throw new Error("Unexpected answer from the Paseo daemon.");
+    projectIds.push(projectId);
   }
+  return { serverId, projectIds };
+}
 
-  /** The daemon's own answer, never a partial client list: it fails instead. */
-  async function ownProjects(daemon: ProjectDaemon): Promise<RpcOutput<typeof projectIdsRpc>> {
-    const serverId = daemon.getLastServerInfoMessage()?.serverId;
-    const listed = (await daemon.listProjects())?.projects;
-    if (typeof serverId !== "string" || !Array.isArray(listed)) {
-      throw new Error("Unexpected answer from the Paseo daemon.");
-    }
-    return {
-      serverId,
-      projectIds: listed.flatMap((project) => (typeof project.projectId === "string" ? [project.projectId] : [])),
-    };
-  }
-
+export function createProjectActions(connection: DaemonConnection) {
   return {
-    projectIds: (): Promise<RpcOutput<typeof projectIdsRpc>> => withDaemon(ownProjects),
-
-    renameProject: ({ hostId, projectId, customName }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> =>
-      withDaemon(async daemon => {
-        const own = await ownProjects(daemon);
-        if (hostId !== own.serverId || !own.projectIds.includes(projectId)) {
-          throw new Error("This project does not belong to this Paseo host.");
-        }
-        return daemon.renameProject(projectId, customName);
-      }),
-
-    removeProject: ({
-      projectId,
-      hostId,
-    }: RpcInput<typeof removeProjectRpc>): Promise<RpcOutput<typeof removeProjectRpc>> =>
-      withDaemon(async (daemon) => {
-        // A project shown from another host must never be removed here by mistake.
-        const own = await ownProjects(daemon);
-        if ((hostId !== undefined && hostId !== own.serverId) || !own.projectIds.includes(projectId)) {
-          throw new Error(NOT_ON_THIS_DAEMON);
-        }
-        console.log(`[project-groups] removing project ${projectId}`);
-        const result = await daemon.removeProject(projectId);
+    projectIds: (): Promise<RpcOutput<typeof projectIdsRpc>> => connection.run((daemon, call) => call(() => ownProjects(daemon))),
+    renameProject({ hostId, projectId, customName }: RpcInput<typeof renameProjectRpc>): Promise<RpcOutput<typeof renameProjectRpc>> {
+      return connection.run(async (daemon, call) => {
+        if (hostId !== daemon.getLastServerInfoMessage()?.serverId) throw new Error("This project does not belong to this Paseo host.");
+        const own = await call(() => ownProjects(daemon));
+        if (!own.projectIds.includes(projectId)) throw new Error("This project does not belong to this Paseo host.");
+        return call(() => daemon.renameProject(projectId, customName));
+      });
+    },
+    // Kept for existing RPC consumers. Sidebar removal uses the host's native client.
+    removeProject({ projectId, hostId }: RpcInput<typeof removeProjectRpc>): Promise<RpcOutput<typeof removeProjectRpc>> {
+      return connection.run(async (daemon, call) => {
+        if (hostId !== daemon.getLastServerInfoMessage()?.serverId) throw new Error(NOT_ON_THIS_DAEMON);
+        const own = await call(() => ownProjects(daemon));
+        if (!own.projectIds.includes(projectId)) throw new Error(NOT_ON_THIS_DAEMON);
+        const result = await call(() => {
+          console.log(`[project-groups] removing project ${projectId}`);
+          return daemon.removeProject(projectId);
+        });
         return { removedWorkspaceIds: [...(result?.removedWorkspaceIds ?? [])] };
-      }),
+      }, { timeoutMs: 60_000 });
+    },
   };
 }

@@ -29,6 +29,7 @@ function mount(workspaces = [], collapsed = false) {
     "./provider-refresh": { ProviderRefreshButton: () => null },
   };
   const exports = {};
+  modules["./navigation-data"] = modules["@getpaseo/plugin/client"];
   vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client/rows.tsx"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, require: name => { assert.ok(name in modules, name); return modules[name]; } });

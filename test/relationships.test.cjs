@@ -823,7 +823,8 @@ test("By relation view displays clickable tree rows with full project names, no 
   assert.equal(repRow.props.accessibilityState.selected, true);
 
   // Clicking a tree row opens the agent directly without scrolling.
-  const permRow = renderer.root.findByProps({ accessibilityLabel: "打开MOM 权限工作台", accessibilityRole: "button" });
+  const permRow = renderer.root.find(node => node.props.accessibilityRole === "button" &&
+    node.props.accessibilityLabel?.startsWith("打开MOM 权限工作台"));
   await act(async () => {
     permRow.props.onPress();
     await new Promise((r) => setTimeout(r, 15));
@@ -846,7 +847,8 @@ test("By relation status dots match By project: a workspace's only agent shows t
   act(() => renderer.root.findByProps({ accessibilityLabel: "按关系", accessibilityRole: "button" }).props.onPress());
 
   const dotColor = (label) => {
-    const row = renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" });
+    const row = renderer.root.find(node => node.props.accessibilityRole === "button" &&
+      node.props.accessibilityLabel?.startsWith(label));
     const dot = row.findAll((node) => node.type === "View" && node.props.style?.width === 6 && node.props.style?.height === 6);
     return dot[0]?.props.style.backgroundColor;
   };

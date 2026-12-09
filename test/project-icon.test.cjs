@@ -21,12 +21,18 @@ function load(file, modules) {
   const exports = {};
   vm.runInNewContext(outputText, {
     exports, Buffer, setTimeout, clearTimeout,
-    require: (name) => name in modules ? modules[name] : require(name),
+    require: (name) => name === "./navigation-data" ? modules["@getpaseo/plugin/client"] : name in modules ? modules[name] : require(name),
   });
   return exports;
 }
 
-const { createProjectIconReader, renderableIcon } = load("server/project-icon.ts", {});
+const serverLoad = require('./helpers/plugin.cjs').createLoader();
+const { createProjectIconReader: createReader, renderableIcon } = serverLoad("server/project-icon.ts");
+const { createDaemonConnection } = serverLoad('server/daemon.ts');
+function createProjectIconReader(connect) {
+  const connection = createDaemonConnection(async () => ({ connect: async () => {}, ...await connect() }));
+  return { ...createReader(connection), close: connection.close };
+}
 const raster = { mimeType: "image/png", data: "aWNvbg==" };
 const uri = "data:image/png;base64,aWNvbg==";
 
@@ -36,7 +42,7 @@ test("new icon queries refresh the daemon snapshot after a project icon changes"
   let refreshed = 0;
   const reader = createProjectIconReader(async () => ({
     getLastServerInfoMessage: () => ({ serverId: "host" }),
-    listProjects: async () => { refreshed++; snapshot = stored; },
+    listProjects: async () => { refreshed++; snapshot = stored; return { projects: [] }; },
     getProjectIcon: async () => ({ icon: snapshot }),
     close: async () => {},
   }));
@@ -59,7 +65,7 @@ test("the icon reader shares its host connection and closes it on teardown", asy
     connections++;
     return {
       getLastServerInfoMessage: () => ({ serverId: "host-a" }),
-      listProjects: async () => { refreshed++; },
+      listProjects: async () => { refreshed++; return { projects: [] }; },
       getProjectIcon: async (id) => { ids.push(id); return { icon: raster }; },
       close: async () => closed++,
     };
@@ -75,7 +81,7 @@ test("the icon reader shares its host connection and closes it on teardown", asy
   assert.deepEqual(ids, ["one", "two"]);
   await reader.close();
   assert.equal(closed, 1);
-  assert.equal((await reader.read({ hostId: "host-a", projectId: "one" })).icon, null);
+  await assert.rejects(reader.read({ hostId: "host-a", projectId: "one" }), /closed/);
 });
 
 test("another host's project ID is never queried on the local daemon", async () => {
@@ -91,43 +97,45 @@ test("another host's project ID is never queried on the local daemon", async () 
   await reader.close();
 });
 
-test("a failed connection is released and a later request can reconnect", async () => {
+test("an application error keeps a healthy shared connection usable", async () => {
   let connections = 0;
   let closed = 0;
   const reader = createProjectIconReader(async () => {
-    const failed = ++connections === 1;
+    connections++;
+    let failed = true;
     return {
       getLastServerInfoMessage: () => ({ serverId: "host" }),
-      listProjects: async () => {},
-      getProjectIcon: async () => ({ icon: failed ? null : raster, error: failed ? "unavailable" : null }),
+      listProjects: async () => ({ projects: [] }),
+      getProjectIcon: async () => { const error = failed ? "unavailable" : null; failed = false; return { icon: raster, error }; },
       close: async () => closed++,
     };
   });
   await assert.rejects(reader.read({ hostId: "host", projectId: "one" }), /unavailable/);
-  assert.equal(closed, 1);
+  assert.equal(closed, 0);
   assert.equal((await reader.read({ hostId: "host", projectId: "one" })).icon.uri, uri);
-  assert.equal(connections, 2);
+  assert.equal(connections, 1);
   await reader.close();
 });
 
-test("a snapshot refresh failure releases the connection and retries on the next query", async () => {
+test("a snapshot application error retries without replacing a healthy connection", async () => {
   let connections = 0;
   let closed = 0;
   const reader = createProjectIconReader(async () => {
-    const failed = ++connections === 1;
+    connections++;
+    let failed = true;
     return {
       getLastServerInfoMessage: () => ({ serverId: "host" }),
-      listProjects: async () => { if (failed) throw new Error("Refresh unavailable"); },
+      listProjects: async () => { if (failed) { failed = false; throw new Error("Refresh unavailable"); } return { projects: [] }; },
       getProjectIcon: async () => ({ icon: raster }),
       close: async () => closed++,
     };
   });
   await assert.rejects(reader.read({ hostId: "host", projectId: "one" }), /Refresh unavailable/);
-  assert.equal(closed, 1);
+  assert.equal(closed, 0);
   assert.equal((await reader.read({ hostId: "host", projectId: "one" })).icon.uri, uri);
-  assert.equal(connections, 2);
+  assert.equal(connections, 1);
   await reader.close();
-  assert.equal(closed, 2);
+  assert.equal(closed, 1);
 });
 
 test("teardown during a snapshot refresh prevents a later icon read", async () => {
@@ -143,10 +151,11 @@ test("teardown during a snapshot refresh prevents a later icon read", async () =
     close: async () => {},
   }));
   const pending = reader.read({ hostId: "host", projectId: "one" });
+  const rejected = assert.rejects(pending, /closed/);
   await started;
   await reader.close();
-  finishRefresh();
-  assert.equal((await pending).icon, null);
+  finishRefresh({ projects: [] });
+  await rejected;
   assert.equal(reads, 0);
 });
 

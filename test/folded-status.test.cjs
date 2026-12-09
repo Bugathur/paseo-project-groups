@@ -35,6 +35,7 @@ function load(file, modules) {
   vm.runInNewContext(outputText, {
     exports,
     require(name) {
+      if (name === "./navigation-data") return modules["@getpaseo/plugin/client"];
       assert.ok(name in modules, `Unexpected import: ${name}`);
       return modules[name];
     },

@@ -55,3 +55,61 @@ test("refresh targets only the selected host's OpenCode, shares pending state an
   assert.equal(buttons()[0].props.disabled, false);
   await act(async () => root.unmount());
 });
+
+for (const kind of ["HostSection", "UngroupedHeader"]) {
+  test(`${kind}: refresh is separate from folding and stays visible while hovering the button`, async t => {
+    const { createLoader, theme } = require("./helpers/plugin.cjs");
+    let finish, toggles = 0;
+    const calls = [];
+    const load = createLoader({
+      "react-native": { Platform: { OS: "web" } },
+      "@getpaseo/plugin/client": {
+        useHosts: () => [{ serverId: "remote", status: "online" }],
+        getPaseoClient: hostId => ({ providers: { refresh: options => {
+          calls.push({ hostId, options });
+          return new Promise(resolve => { finish = resolve; });
+        } } }),
+      },
+    });
+    const Header = load("client/rows.tsx")[kind];
+    const { DragProvider } = load("client/drag.tsx");
+    const { LookContext, lookFrom, DEFAULT_APPEARANCE } = load("client/look.tsx");
+    const props = {
+      groupId: "group", hostId: "remote", title: "Remote", hostLabel: "Remote", projects: [], count: 0,
+      collapsed: false, onToggle: () => { toggles++; },
+      view: { theme, layout: { compact: false, platform: "web" }, active: {} },
+    };
+    let renderer;
+    await act(async () => { renderer = create(React.createElement(LookContext.Provider,
+      { value: lookFrom({ ...DEFAULT_APPEARANCE, showProviderRefresh: true }) },
+      React.createElement(DragProvider, { value: { register() {}, recentlyDropped: () => false } },
+        React.createElement(Header, props)))); });
+    t.after(() => act(() => renderer.unmount()));
+    const refresh = () => renderer.root.findAllByType("Pressable").find(node =>
+      node.props.accessibilityLabel === "Перезапустить провайдер OpenCode");
+    const row = () => renderer.root.findAllByType("View").find(node => node.props.onPointerEnter);
+    assert.equal(refresh().props.style.opacity, 0);
+    for (let ancestor = refresh().parent; ancestor; ancestor = ancestor.parent) {
+      assert.equal(ancestor.type === "Pressable" && typeof ancestor.props.onPress === "function", false,
+        "refresh must not be nested in the folding button");
+    }
+    await act(async () => row().props.onPointerEnter());
+    assert.equal(refresh().props.style.opacity, 1);
+    await act(async () => { refresh().props.onHoverIn(); refresh().props.onHoverOut(); refresh().props.onHoverIn(); });
+    assert.equal(refresh().props.pointerEvents, "auto");
+    assert.equal(refresh().props.style.opacity, 1, "moving onto the icon must not reset row hover");
+    await act(async () => refresh().props.onPress({ stopPropagation() {} }));
+    assert.equal(toggles, 0);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].hostId, "remote");
+    assert.equal(JSON.stringify(calls[0].options), '{"providers":["opencode"]}');
+    assert.equal(refresh().props.disabled, true);
+    await act(async () => { finish({ acknowledged: true }); });
+    assert.equal(refresh().props.disabled, false);
+    await act(async () => row().props.onPointerLeave());
+    assert.equal(refresh().props.style.opacity, 0);
+    const fold = renderer.root.findAllByType("Pressable").find(node => node !== refresh());
+    await act(async () => fold.props.onPress());
+    assert.equal(toggles, 1);
+  });
+}

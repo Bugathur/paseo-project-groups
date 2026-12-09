@@ -1,0 +1,68 @@
+import type { PluginAgentSnapshot, PluginProjectSnapshot, PluginWorkspaceSnapshot } from "@getpaseo/plugin";
+import type { PluginHostSummary } from "@getpaseo/plugin/client";
+
+export type Entities = {
+  projects: PluginProjectSnapshot;
+  workspaces: PluginWorkspaceSnapshot;
+  agents: PluginAgentSnapshot;
+};
+export type Kind = keyof Entities;
+export const ENTITY_KINDS: readonly Kind[] = ["projects", "workspaces", "agents"];
+export type Membership = Record<Kind, readonly { key: string; hostId: string }[]>;
+
+/** Installation-scoped RAM only. No settings, files or browser storage. */
+export class NavigationCache {
+  private data: { [K in Kind]: Map<string, Entities[K]> } = {
+    projects: new Map(), workspaces: new Map(), agents: new Map(),
+  };
+  private listeners = new Set<() => void>();
+  private version = 0;
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  getVersion = () => this.version;
+  private changed() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+  values<K extends Kind>(kind: K): readonly Entities[K][] {
+    return [...this.data[kind].values()];
+  }
+  put<K extends Kind>(kind: K, value: Entities[K]) {
+    if (this.data[kind].get(value.ref.key) === value) return;
+    this.data[kind].set(value.ref.key, value);
+    this.changed();
+  }
+  /** Online lists expose the retained session, then the directory's committed updates. */
+  reconcile(hostId: string, membership: Membership) {
+    let changed = false;
+    for (const kind of ENTITY_KINDS) {
+      const keys = new Set(membership[kind].filter(ref => ref.hostId === hostId).map(ref => ref.key));
+      for (const [key, entity] of this.data[kind]) {
+        if (entity.hostId === hostId && !keys.has(key)) {
+          this.data[kind].delete(key);
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.changed();
+  }
+  retainHosts(hosts: readonly PluginHostSummary[]) {
+    const ids = new Set(hosts.map(host => host.serverId));
+    let changed = false;
+    for (const kind of ENTITY_KINDS) {
+      for (const [key, entity] of this.data[kind]) {
+        if (!ids.has(entity.hostId)) {
+          this.data[kind].delete(key);
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.changed();
+  }
+  clear() {
+    for (const kind of ENTITY_KINDS) this.data[kind].clear();
+    this.changed();
+  }
+}

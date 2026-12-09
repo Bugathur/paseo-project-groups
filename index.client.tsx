@@ -7,10 +7,13 @@ import { registerSyncInstallation } from "./client/sync-installation";
 import { SyncSettings } from "./client/sync-screen";
 import { addProjectFlow } from "./client/add-project-flow";
 import { registerProjectActions } from "./client/project-actions";
+import { NavigationCache } from "./client/navigation-cache";
+import { NavigationData } from "./client/navigation-data";
 
 const APPEARANCE_SETTINGS_ID = "appearance";
 
 export default function contribute(client: PluginClientContext) {
+  const navigationCache = new NavigationCache();
   const actions: ViewActions = {
     openAppearanceSettings: () => client.openSettings(APPEARANCE_SETTINGS_ID),
   };
@@ -19,12 +22,13 @@ export default function contribute(client: PluginClientContext) {
   function SidebarView(props: PluginSidebarViewProps) {
     return (
       <ViewActionsContext.Provider value={actions}>
-        <GroupsView {...props} />
+        <NavigationData cache={navigationCache}><GroupsView {...props} /></NavigationData>
       </ViewActionsContext.Provider>
     );
   }
 
   const cleanups = [
+    () => navigationCache.clear(),
     () => addProjectFlow.dispose(),
     registerProjectActions(client),
     registerSyncInstallation(client),

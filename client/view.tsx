@@ -1,15 +1,13 @@
 import {
-  useAgents,
   useHosts,
-  useProjects,
   useRpc,
   useSettings,
-  useWorkspaces,
   type AgentRef,
   type PluginSidebarViewProps,
   type ProjectRef,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
+import { useAgents, useProjects, useWorkspaces } from "./navigation-data";
 import { Icon, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, Text, View, type ScrollView as NativeScrollView } from "react-native";
@@ -17,8 +15,6 @@ import { projectIdsRpc } from "../shared/rpc";
 import { removeProject } from "./remove-project";
 import {
   appearanceDocument,
-  decorationsDocument,
-  groupsDocument,
   layoutDocument,
   type Decoration,
   type DecorationKind,
@@ -74,10 +70,11 @@ import {
   WorkspaceRow,
   useRowStyles,
 } from "./rows";
-import { useSettingsSaver } from "./save";
+import { useOptimisticSettings, type SettingsTransform } from "./save";
 import { SyncCache, useSyncedConfiguration } from "./sync-settings";
 import { activeFamily, agentRelationships, relationshipFamilies } from "./relationship-model";
 import { RelationshipRail, useRelationshipRail } from "./relationship-rail";
+import { relationshipWorkspaceVisible } from "./relationship-visibility";
 import { RelationshipWorkspace, RelationshipsList, type RelationshipActions } from "./relationships";
 import { bindSidebarKeys } from "./web";
 import { ChatTitles } from "./chat-title";
@@ -348,7 +345,7 @@ export function GroupsView(view: PluginSidebarViewProps) {
     <LookContext.Provider value={look}>
       <SyncCache />
       <WorkspaceTooltipProvider theme={view.theme}>
-        <ChatTitles active={view.active}><GroupsList {...view} /></ChatTitles>
+        <ChatTitles><GroupsList {...view} /></ChatTitles>
       </WorkspaceTooltipProvider>
     </LookContext.Provider>
   );
@@ -356,7 +353,9 @@ export function GroupsView(view: PluginSidebarViewProps) {
 
 function GroupsList(view: PluginSidebarViewProps) {
   const { hide: hideTooltip } = useWorkspaceTooltip();
-  const { groupsState, decorationsState } = useSyncedConfiguration();
+  const { groupsState, decorationsState, configState } = useSyncedConfiguration();
+  const configRef = useRef(configState);
+  configRef.current = configState;
   const layoutState = useSettings(layoutDocument);
   const projectIdsCall = useRpc(projectIdsRpc);
   const toast = useToast();
@@ -364,37 +363,12 @@ function GroupsList(view: PluginSidebarViewProps) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
 
-  const groupsSaver = useSettingsSaver(groupsState);
-  const layoutSaver = useSettingsSaver(layoutState);
-  const decorationsSaver = useSettingsSaver(decorationsState);
-
-  // Optimistic copies make drops and folding feel instant. They clear when a new revision
-  // arrives with no save left in flight, or when a save fails. Clearing between two queued
-  // saves would briefly show the first save without the second.
-  const [pendingPlacement, setPendingPlacement] = useState<Placement | null>(null);
-  const [pendingCollapsed, setPendingCollapsed] = useState<string[] | null>(null);
-  const groupsRevision = groupsState.status === "ready" ? groupsState.revision : null;
-  const layoutRevision = layoutState.status === "ready" ? layoutState.revision : null;
-  useEffect(() => {
-    if (!groupsSaver.busy()) setPendingPlacement(null);
-  }, [groupsRevision, groupsSaver]);
-  useEffect(() => {
-    if (!layoutSaver.busy()) setPendingCollapsed(null);
-  }, [layoutRevision, layoutSaver]);
-  const [pendingDecorations, setPendingDecorations] = useState<DecorationsValues | null>(null);
-  const decorationsRevision = decorationsState.status === "ready" ? decorationsState.revision : null;
-  useEffect(() => {
-    if (!decorationsSaver.busy()) setPendingDecorations(null);
-  }, [decorationsRevision, decorationsSaver]);
-  const decorationValues: DecorationsValues =
-    pendingDecorations ?? (decorationsState.status === "ready" ? decorationsState.values : EMPTY_DECORATIONS);
-
-  const groups: readonly ProjectGroup[] =
-    pendingPlacement?.groups ?? (groupsState.status === "ready" ? groupsState.values.groups : EMPTY_GROUPS);
-  const parents: Parents =
-    pendingPlacement?.parents ?? (groupsState.status === "ready" ? groupsState.values.parents : EMPTY_PARENTS);
-  const collapsedList: readonly string[] =
-    pendingCollapsed ?? (layoutState.status === "ready" ? layoutState.values.collapsed : EMPTY_KEYS);
+  const { values: configuration, save: saveConfiguration } = useOptimisticSettings(configState);
+  const { values: layoutValues, save: saveLayout } = useOptimisticSettings(layoutState);
+  const decorationValues = configuration?.decorations ?? EMPTY_DECORATIONS;
+  const groups = configuration?.groups.groups ?? EMPTY_GROUPS;
+  const parents = configuration?.groups.parents ?? EMPTY_PARENTS;
+  const collapsedList = layoutValues?.collapsed ?? EMPTY_KEYS;
   const collapsed = useMemo(() => new Set(collapsedList), [collapsedList]);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -433,14 +407,15 @@ function GroupsList(view: PluginSidebarViewProps) {
   const relationships = useMemo(() => agentRelationships(agentGroups), [agentGroups]);
   const families = useMemo(() => relationshipFamilies(relationships), [relationships]);
   const activeAgentKey = useMemo(() => {
-    if (view.active.agent && relationships.agents.has(view.active.agent.key)) {
-      return view.active.agent.key;
+    if (view.active.agent) {
+      const root = relationships.rootOf.get(view.active.agent.key);
+      if (root && relationships.agents.has(root.key)) return root.key;
     }
     const workspaceKey = view.active.workspace?.key;
     if (!workspaceKey) return null;
     const agents = relationships.byWorkspace.get(workspaceKey);
     return agents?.length === 1 ? agents[0].key : null;
-  }, [relationships.agents, relationships.byWorkspace, view.active.agent, view.active.workspace]);
+  }, [relationships, view.active.agent, view.active.workspace]);
   const family = useMemo(
     () => activeFamily(relationships, hoveredAgent) ?? activeFamily(relationships, activeAgentKey),
     [activeAgentKey, hoveredAgent, relationships],
@@ -509,45 +484,46 @@ function GroupsList(view: PluginSidebarViewProps) {
 
   /**
    * `quiet` is for the automatic cleanup of removed parents. Another device may run the same
-   * cleanup first; its save then wins and this one conflicts, though the groups are already right.
+   * cleanup first; reapplying the operation then becomes a no-op.
    */
   const savePlacement = useCallback(
-    async (next: Placement, { quiet = false }: { quiet?: boolean } = {}) => {
-      if (groupsState.status !== "ready") return;
-      setPendingPlacement(next);
-      const saved = await groupsSaver.save(next);
-      if (!saved) {
-        setPendingPlacement(null);
-        if (!quiet) toast.error(t("toast.groupsSaveFailed"));
-      }
+    async (transform: SettingsTransform<Placement>, { quiet = false }: { quiet?: boolean } = {}) => {
+      const saved = await saveConfiguration(current => {
+        const next = transform(current.groups);
+        return next ? { ...current, groups: next } : null;
+      });
+      if (!saved && !quiet) toast.error(t("toast.groupsSaveFailed"));
+      return saved;
     },
-    [groupsSaver, groupsState.status, t, toast],
+    [saveConfiguration, t, toast],
   );
   const saveGroups = useCallback(
-    (next: ProjectGroup[]) => savePlacement({ groups: next, parents: { ...parents } }),
-    [parents, savePlacement],
+    (transform: SettingsTransform<ProjectGroup[]>) => savePlacement(current => {
+      const next = transform(current.groups);
+      return next ? { ...current, groups: next } : null;
+    }),
+    [savePlacement],
   );
 
   const saveDecorations = useCallback(
-    async (next: DecorationsValues) => {
+    async (transform: SettingsTransform<DecorationsValues>) => {
       if (decorationsState.status !== "ready") {
         toast.error(t("toast.looksNotLoaded"));
         return;
       }
-      setPendingDecorations(next);
-      const saved = await decorationsSaver.save(next);
-      if (!saved) {
-        setPendingDecorations(null);
-        toast.error(t("toast.looksSaveFailed"));
-      }
+      const saved = await saveConfiguration(current => {
+        const next = transform(current.decorations);
+        return next ? { ...current, decorations: next } : null;
+      });
+      if (!saved) toast.error(t("toast.looksSaveFailed"));
     },
-    [decorationsSaver, decorationsState.status, t, toast],
+    [saveConfiguration, decorationsState.status, t, toast],
   );
 
-  /** Returns the document with one entry replaced, or removed when it is back to defaults. */
+  /** Updates one decoration against the current configuration. */
   const withDecoration = useCallback(
-    (kind: DecorationKind, key: string, decoration: Decoration | null): DecorationsValues | null => {
-      const bucket = { ...decorationValues[kind] };
+    (kind: DecorationKind, key: string, decoration: Decoration | null) => saveDecorations(current => {
+      const bucket = { ...current[kind] };
       const had = key in bucket;
       if (!decoration || isEmptyDecoration(decoration)) {
         if (!had) return null;
@@ -555,16 +531,16 @@ function GroupsList(view: PluginSidebarViewProps) {
       } else {
         bucket[key] = decoration;
       }
-      return { ...decorationValues, [kind]: bucket };
-    },
-    [decorationValues],
+      return { ...current, [kind]: bucket };
+    }),
+    [saveDecorations],
   );
 
   /** Drops looks whose items are gone, so the stored document does not keep stale keys. */
   const withoutDecorations = useCallback(
-    (removals: readonly [DecorationKind, readonly string[]][]): DecorationsValues | null => {
+    (values: DecorationsValues, removals: readonly [DecorationKind, readonly string[]][]): DecorationsValues | null => {
       let changed = false;
-      const next = { ...decorationValues };
+      const next = { ...values };
       for (const [kind, keys] of removals) {
         const bucket = { ...next[kind] };
         for (const key of keys) {
@@ -576,7 +552,7 @@ function GroupsList(view: PluginSidebarViewProps) {
       }
       return changed ? next : null;
     },
-    [decorationValues],
+    [],
   );
 
   const decorations = useMemo<Decorations>(
@@ -590,16 +566,11 @@ function GroupsList(view: PluginSidebarViewProps) {
 
   const toggle = useCallback(
     (key: string) => {
-      if (layoutState.status !== "ready") return;
-      const next = collapsed.has(key)
-        ? collapsedList.filter((item) => item !== key)
-        : [...collapsedList, key];
-      setPendingCollapsed(next);
-      void layoutSaver.save({ collapsed: next }).then((saved) => {
-        if (!saved) setPendingCollapsed(null);
-      });
+      void saveLayout(({ collapsed }) => ({
+        collapsed: collapsed.includes(key) ? collapsed.filter(item => item !== key) : [...collapsed, key],
+      }));
     },
-    [collapsed, collapsedList, layoutSaver, layoutState.status],
+    [saveLayout],
   );
   /** Every group, Ungrouped section, project and sub-project. */
   const foldKeys = useMemo(
@@ -613,31 +584,24 @@ function GroupsList(view: PluginSidebarViewProps) {
   );
   const allFolded = foldKeys.every((key) => collapsed.has(key));
   const foldAll = useCallback(() => {
-    if (layoutState.status !== "ready") return;
-    const next = foldAllKeys(collapsedList, foldKeys);
-    setPendingCollapsed(next);
-    void layoutSaver.save({ collapsed: next }).then((saved) => {
-      if (!saved) setPendingCollapsed(null);
-    });
-  }, [collapsedList, foldKeys, layoutSaver, layoutState.status]);
+    void saveLayout(({ collapsed }) => ({ collapsed: foldAllKeys(collapsed, foldKeys) }));
+  }, [foldKeys, saveLayout]);
   const toggleGroup = useCallback((id: string) => toggle(`g:${id}`), [toggle]);
   const toggleProject = useCallback((key: string) => toggle(`p:${key}`), [toggle]);
 
   /** Unfolds sections so a project the user just moved is visible where it landed. */
   const reveal = useCallback(
     (keys: readonly string[]) => {
-      if (layoutState.status !== "ready" || !keys.some((key) => collapsed.has(key))) return;
-      const next = collapsedList.filter((item) => !keys.includes(item));
-      setPendingCollapsed(next);
-      void layoutSaver.save({ collapsed: next }).then((saved) => {
-        if (!saved) setPendingCollapsed(null);
+      void saveLayout(({ collapsed }) => {
+        const next = collapsed.filter(item => !keys.includes(item));
+        return next.length < collapsed.length ? { collapsed: next } : null;
       });
     },
-    [collapsed, collapsedList, layoutSaver, layoutState.status],
+    [saveLayout],
   );
 
   const projectCreation = useGroupProjectCreation({
-    projects, groups, parents, ready: groupsState.status === "ready", save: savePlacement, reveal,
+    projects, groups, parents, ready: configState.status === "ready", save: savePlacement, reveal,
   });
 
   const revealProject = useCallback((project: string) => {
@@ -645,7 +609,7 @@ function GroupsList(view: PluginSidebarViewProps) {
     const section = sectionOf(layout, project);
     const folds = [`p:${project}`, ...(containingProject ? [`p:${containingProject}`] : [])];
     if (section !== undefined) {
-      folds.push(section === null ? ungroupedKeyOf(project) : `g:${section}`);
+      folds.push(section === null ? ungroupedKeyOf(containingProject ?? project) : `g:${section}`);
       if (section) {
         folds.push(...groupAncestors(groups, section).map(id => `g:${id}`));
         const hostId = byKey.get(containingProject ?? project)?.hostId ?? parseProjectKey(project)?.hostId;
@@ -672,22 +636,30 @@ function GroupsList(view: PluginSidebarViewProps) {
   const onDrop = useCallback(
     (subject: DragSubject, target: DropTarget) => {
       if (subject.kind === "project") {
-        const next = placeProject(groups, parents, subject.key, target);
-        if (next) void savePlacement(next);
+        void savePlacement(({ groups, parents }) => {
+          if (target.kind === "group-at" || target.kind === "group-into") return null;
+          if (target.kind !== "ungroup" && !groups.some(group => group.id === target.groupId)) return null;
+          return placeProject(groups, parents, subject.key, target);
+        });
         return;
       }
       if (target.kind === "group-into") {
-        const next = moveGroupInto(groups, subject.id, target.groupId);
-        if (next) { void saveGroups(next); reveal([`g:${target.groupId}`]); }
+        void saveGroups(current => moveGroupInto(current, subject.id, target.groupId));
+        reveal([`g:${target.groupId}`]);
       } else if (target.kind === "group-at") {
         const parentId = target.parentId ?? null;
-        if (parentId === subject.id || (parentId && groupAncestors(groups, parentId).includes(subject.id))) return;
-        const moved = moveGroup(groups, subject.id, target.index) ?? [...groups];
-        const next = moveGroupInto(moved, subject.id, parentId) ?? moved;
-        void saveGroups(next);
+        const before = groups[target.index]?.id;
+        void saveGroups(current => {
+          if (!current.some(group => group.id === subject.id) || parentId === subject.id ||
+              (parentId && (!current.some(group => group.id === parentId) || groupAncestors(current, parentId).includes(subject.id)))) return null;
+          const index = before === undefined ? current.length : current.findIndex(group => group.id === before);
+          if (index < 0) return null;
+          const moved = moveGroup(current, subject.id, index) ?? [...current];
+          return moveGroupInto(moved, subject.id, parentId) ?? moved;
+        });
       }
     },
-    [groups, parents, saveGroups, savePlacement, reveal],
+    [groups, saveGroups, savePlacement, reveal],
   );
 
   const viewportRef = useRef<View>(null);
@@ -699,17 +671,31 @@ function GroupsList(view: PluginSidebarViewProps) {
     () => (byRelation || !look.showRelations ? [] : families),
     [byRelation, families, look.showRelations],
   );
+  const pinnedKeys = useMemo(() => new Set(pinned.map(workspace => workspace.key)), [pinned]);
+  const visibility = useMemo(() => ({
+    pinned: pinnedKeys, workspaceProjects, collapsed, layout, parents, groups,
+    groupByHost: look.groupByHost, ungroupedKeyOf,
+  }), [pinnedKeys, workspaceProjects, collapsed, layout, parents, groups, look.groupByHost, ungroupedKeyOf]);
+  const hasVisibleFamily = useMemo(() => {
+    const visible = (key: string) => {
+      const workspace = relationships.workspaces.get(key);
+      return !!workspace && relationshipWorkspaceVisible(workspace, visibility);
+    };
+    return railFamilies.some(family => visible(family.parent.key) && family.children.some(child => visible(child.key)));
+  }, [railFamilies, relationships, visibility]);
+  const railLayoutKey = JSON.stringify([groups, parents, order, collapsedList, [...pinnedKeys], look]);
   const {
     register,
     refresh,
+    refreshSync,
+    onContentLayout,
     revealAgent,
     onScroll: onRailScroll,
     onViewportHeight,
     rails,
     laneCount,
     gutterExtra,
-  } = useRelationshipRail(railFamilies, contentRef, scrollRef);
-  useEffect(() => { refresh(); }, [collapsedList, layout, refresh]);
+  } = useRelationshipRail(railFamilies, contentRef, scrollRef, { layoutKey: railLayoutKey, hasVisibleFamily });
 
   /** Normal click/tap opens the agent directly without disturbing sidebar scroll or folds. */
   const openAgent = useCallback((agent: AgentRef) => {
@@ -721,13 +707,13 @@ function GroupsList(view: PluginSidebarViewProps) {
     let wasCollapsed = false;
     const workspace = relationships.workspaces.get(agent.key);
     const project = workspace ? workspaceProjects.get(workspace) : undefined;
-    if (!byRelation && project) {
+    if (!byRelation && project && !(workspace && pinnedKeys.has(workspace))) {
       const section = sectionOf(layout, project);
       const containingProject = parents[project];
       const folds = [`p:${project}`];
       if (containingProject) folds.push(`p:${containingProject}`);
       if (section !== undefined) {
-        folds.push(section === null ? ungroupedKeyOf(project) : `g:${section}`);
+        folds.push(section === null ? ungroupedKeyOf(containingProject ?? project) : `g:${section}`);
         if (section) {
           folds.push(...groupAncestors(groups, section).map(id => `g:${id}`));
           const hostId = byKey.get(containingProject ?? project)?.hostId ?? parseProjectKey(project)?.hostId;
@@ -739,7 +725,7 @@ function GroupsList(view: PluginSidebarViewProps) {
     }
     revealAgent(agent.key, { focus: true, wasCollapsed });
     view.navigation.openAgent(agent);
-  }, [byKey, byRelation, collapsed, groups, layout, parents, relationships, reveal, revealAgent, ungroupedKeyOf, view.navigation, workspaceProjects]);
+  }, [byKey, byRelation, collapsed, groups, layout, parents, pinnedKeys, relationships, reveal, revealAgent, ungroupedKeyOf, view.navigation, workspaceProjects]);
 
   useEffect(() => bindSidebarKeys(viewportRef.current, (key, direction) => {
     const parent = relationships.parents.get(key);
@@ -770,12 +756,11 @@ function GroupsList(view: PluginSidebarViewProps) {
   };
 
   const createGroup = useCallback((parentId: string | null = null) => {
-    const created = addGroup(
-      groups,
-      nextGroupName(groups, (number) => t("group.defaultName", { number })),
-    );
-    setRenamingId(created.id);
-    void saveGroups(created.groups.map(group => group.id === created.id ? { ...group, parentId } : group));
+    const { id } = addGroup([], "");
+    setRenamingId(id);
+    void saveGroups(current => parentId && !current.some(group => group.id === parentId) ? null : [
+      { id, name: nextGroupName(current, number => t("group.defaultName", { number })), projects: [], parentId }, ...current,
+    ]);
     if (parentId) reveal([parentId, ...groupAncestors(groups, parentId)].map(id => `g:${id}`));
   }, [groups, saveGroups, t, reveal]);
 
@@ -785,29 +770,43 @@ function GroupsList(view: PluginSidebarViewProps) {
       if (renamingRef.current !== id) return;
       renamingRef.current = null;
       setRenamingId(null);
-      const next = renameGroup(groups, id, name);
-      if (next) void saveGroups(next);
+      void saveGroups(current => renameGroup(current, id, name));
     },
-    [groups, saveGroups],
+    [saveGroups],
   );
   const cancelRename = useCallback(() => {
     renamingRef.current = null;
     setRenamingId(null);
   }, []);
 
+  const deleteGroup = useCallback(async (id: string, confirmed: boolean) => {
+    const saved = await saveConfiguration(current => {
+      const group = current.groups.groups.find(item => item.id === id);
+      if (!group || (!confirmed && group.projects.length > 0)) return null;
+      return {
+        groups: { ...current.groups, groups: removeGroup(current.groups.groups, id) },
+        decorations: withoutDecorations(current.decorations, [["groups", [id]]]) ?? current.decorations,
+      };
+    });
+    if (!saved) toast.error(t("toast.groupsSaveFailed"));
+    else if (!confirmed) {
+      const state = configRef.current;
+      const remaining = state.status === "ready" ? state.values.groups.groups.find(group => group.id === id) : null;
+      if (remaining?.projects.length) setDialog(current => current ?? { kind: "delete-group", group: remaining });
+    }
+  }, [saveConfiguration, withoutDecorations, toast, t]);
+
   const requestDelete = useCallback(
     (id: string) => {
       const group = groups.find((item) => item.id === id);
       if (!group) return;
-      if (group.projects.some((key) => byKey.has(key))) {
+      if (group.projects.length > 0) {
         setDialog({ kind: "delete-group", group });
         return;
       }
-      void saveGroups(removeGroup(groups, id));
-      const cleaned = withDecoration("groups", id, null);
-      if (cleaned) void saveDecorations(cleaned);
+      void deleteGroup(id, false);
     },
-    [byKey, groups, saveDecorations, saveGroups, withDecoration],
+    [groups, deleteGroup],
   );
 
   const openProjectMenu = useCallback(
@@ -830,16 +829,11 @@ function GroupsList(view: PluginSidebarViewProps) {
   const chooseGroup = useCallback(
     (reference: ProjectRef, groupId: string | null) => {
       setDialog(null);
-      // Picking the group the project is already in must not move it to the end.
-      if (!(reference.key in parents) && groupOfProject(groups, reference.key) === groupId) return;
-      const next = placeProject(
-        groups,
-        parents,
-        reference.key,
-        groupId === null ? { kind: "ungroup" } : { kind: "into-group", groupId },
-      );
-      if (!next) return;
-      void savePlacement(next);
+      void savePlacement(({ groups, parents }) => {
+        if (!(reference.key in parents) && groupOfProject(groups, reference.key) === groupId) return null;
+        if (groupId !== null && !groups.some(group => group.id === groupId)) return null;
+        return placeProject(groups, parents, reference.key, groupId === null ? { kind: "ungroup" } : { kind: "into-group", groupId });
+      });
       reveal(groupId === null ? [ungroupedKeyOf(reference.key)] : [
         `g:${groupId}`, ...groupAncestors(groups, groupId).map(id => `g:${id}`),
         `h:${JSON.stringify([groupId, reference.hostId])}`,
@@ -851,9 +845,7 @@ function GroupsList(view: PluginSidebarViewProps) {
   const chooseParent = useCallback(
     (reference: ProjectRef, parentKey: string) => {
       setDialog(null);
-      const next = nestProject(groups, parents, reference.key, parentKey);
-      if (!next) return;
-      void savePlacement(next);
+      void savePlacement(({ groups, parents }) => nestProject(groups, parents, reference.key, parentKey));
       const parentGroup = groupOfProject(groups, parentKey);
       reveal([`p:${parentKey}`, parentGroup === null ? ungroupedKeyOf(parentKey) : `g:${parentGroup}`]);
     },
@@ -867,14 +859,13 @@ function GroupsList(view: PluginSidebarViewProps) {
       const parent = parents[reference.key];
       if (parent === undefined) return;
       const groupId = groupOfProject(groups, parent);
-      const next = placeProject(
-        groups,
-        parents,
-        reference.key,
-        groupId === null ? { kind: "ungroup" } : { kind: "project-after", groupId, projectKey: parent },
-      );
-      if (!next) return;
-      void savePlacement(next);
+      void savePlacement(({ groups, parents }) => {
+        const parent = parents[reference.key];
+        if (parent === undefined) return null;
+        const groupId = groupOfProject(groups, parent);
+        return placeProject(groups, parents, reference.key,
+          groupId === null ? { kind: "ungroup" } : { kind: "project-after", groupId, projectKey: parent });
+      });
       reveal([groupId === null ? ungroupedKeyOf(reference.key) : `g:${groupId}`]);
     },
     [groups, parents, reveal, savePlacement, ungroupedKeyOf],
@@ -901,9 +892,8 @@ function GroupsList(view: PluginSidebarViewProps) {
             return parsed !== null && parsed.hostId === daemon.serverId && !listed.has(parsed.projectId);
           });
           if (!gone.length) return;
-          const { groups, parents, order, savePlacement } = latest.current;
-          const next = dropProjects(groups, parents, gone, order);
-          if (next) void savePlacement(next, { quiet: true });
+          const { order, savePlacement } = latest.current;
+          void savePlacement(({ groups, parents }) => dropProjects(groups, parents, gone, order), { quiet: true });
         },
         () => {
           if (!cancelled) retry = setTimeout(() => setParentCheck((count) => count + 1), PARENT_CHECK_RETRY_MS);
@@ -930,42 +920,43 @@ function GroupsList(view: PluginSidebarViewProps) {
         );
         // Drop the removed project and its look so no stale key stays behind. Its sub-projects
         // take its place.
-        const next = dropProjects(groups, parents, [reference.key], order);
-        if (next) void savePlacement(next);
-        const cleaned = withoutDecorations([
-          ["projects", [reference.key]],
-          ["workspaces", workspaceKeys],
-        ]);
-        if (cleaned) void saveDecorations(cleaned);
+        const removedKeys = [...new Set([...workspaceKeys, ...result.removedWorkspaceIds.map(id => JSON.stringify([reference.hostId, id]))])];
+        const saved = await saveConfiguration(current => ({
+          groups: dropProjects(current.groups.groups, current.groups.parents, [reference.key], latest.current.order) ?? current.groups,
+          decorations: withoutDecorations(current.decorations, [
+            ["projects", [reference.key]], ["workspaces", removedKeys],
+          ]) ?? current.decorations,
+        }));
+        if (!saved) toast.error(t("toast.groupsSaveFailed"));
       } catch (error) {
         toast.error(t("project.removeFailed", { reason: errorText(error) }));
       } finally {
         setRemoving(false);
       }
     },
-    [groups, order, parents, saveDecorations, savePlacement, t, toast, withoutDecorations],
+    [saveConfiguration, t, toast, withoutDecorations],
   );
 
-  if (groupsState.status === "loading" || layoutState.status === "loading") {
+  if (configState.status === "loading" || layoutState.status === "loading") {
     return <StatusMessage message={t("sidebar.loading")} view={view} />;
   }
-  if (groupsState.status === "error") {
+  if (configState.status === "error") {
     return (
       <StatusMessage
-        message={t("sidebar.loadFailed", { reason: groupsState.error })}
+        message={t("sidebar.loadFailed", { reason: configState.error })}
         view={view}
-        actions={[{ label: t("common.reload"), icon: "RefreshCw", onPress: () => void groupsState.reload() }]}
+        actions={[{ label: t("common.reload"), icon: "RefreshCw", onPress: () => void configState.reload() }]}
       />
     );
   }
-  if (groupsState.status === "invalid") {
+  if (configState.status === "invalid") {
     return (
       <StatusMessage
-        message={t("sidebar.invalid", { reason: groupsState.error })}
+        message={t("sidebar.invalid", { reason: configState.error })}
         view={view}
         actions={[
-          { label: t("common.reload"), icon: "RefreshCw", onPress: () => void groupsState.reload() },
-          { label: t("sidebar.resetGroups"), icon: "RotateCcw", onPress: () => void groupsState.reset() },
+          { label: t("common.reload"), icon: "RefreshCw", onPress: () => void configState.reload() },
+          ...(groupsState.status === "invalid" ? [{ label: t("sidebar.resetGroups"), icon: "RotateCcw", onPress: () => void groupsState.reset() }] : []),
         ]}
       />
     );
@@ -1000,11 +991,12 @@ function GroupsList(view: PluginSidebarViewProps) {
     hover: setHoveredAgent,
     register,
     refresh,
+    refreshSync,
   };
   // With relationships off, the project view shows plain rows: no lines, child count or highlight.
-  const renderWorkspace = (reference: WorkspaceRef, indent: number, projectPrefix?: string) =>
+  const renderWorkspace = (reference: WorkspaceRef, indent: number, projectPrefix?: string, rowIndex?: number) =>
     look.showRelations ? (
-      <RelationshipWorkspace key={reference.key} reference={reference} indent={indent} sidebar={sidebar} onMenu={openWorkspaceMenu} projectPrefix={projectPrefix} />
+      <RelationshipWorkspace key={reference.key} reference={reference} indent={indent} sidebar={sidebar} onMenu={openWorkspaceMenu} projectPrefix={projectPrefix} rowIndex={rowIndex} />
     ) : (
       <WorkspaceRow key={reference.key} reference={reference} indent={indent} view={view} onMenu={openWorkspaceMenu} projectPrefix={projectPrefix} />
     );
@@ -1100,15 +1092,18 @@ function GroupsList(view: PluginSidebarViewProps) {
                 drag.controller.onScroll(y);
                 onRailScroll(y);
               }}
-              onContentSizeChange={(_width, height) => { drag.controller.onContentHeight(height); refresh(); }}
+              onContentSizeChange={(width, height) => { drag.controller.onContentHeight(height); onContentLayout(width, height); }}
               contentContainerStyle={{ paddingBottom: 24 }}
             >
-              <View ref={contentRef} collapsable={false} onLayout={refresh} style={gutterExtra ? { paddingLeft: gutterExtra } : undefined}>
-                {byRelation ? <RelationshipsList sidebar={sidebar} /> : <>
+              <View ref={contentRef} collapsable={false} onLayout={event => {
+                const rect = event?.nativeEvent?.layout;
+                if (rect) onContentLayout(rect.width, rect.height); else refresh();
+              }} style={gutterExtra ? { paddingLeft: gutterExtra } : undefined}>
+                {byRelation ? <RelationshipsList sidebar={sidebar} hostLabel={multiHost && look.showHostTags ? hostLabel : undefined} /> : <>
                   {pinned.length ? (
                     <View>
                       <SectionHeading title={t("sidebar.pinned")} view={view} />
-                      {pinned.map((reference) => renderWorkspace(reference, 18))}
+                      {pinned.map((reference, index) => renderWorkspace(reference, 18, undefined, index))}
                     </View>
                   ) : null}
 
@@ -1168,7 +1163,7 @@ function GroupsList(view: PluginSidebarViewProps) {
               return <TextButton key={parentId ?? "root"} icon="CornerLeftUp"
                 label={parentId ? `${t("group.moveTo")} ${groupPath(groups, parentId)}` : t("group.root")}
                 view={view} onPress={() => {
-                  closeDialog(); void saveGroups(next);
+                  closeDialog(); void saveGroups(current => moveGroupInto(current, dialog.group.id, parentId));
                   if (parentId) reveal([parentId, ...groupAncestors(groups, parentId)].map(id => `g:${id}`));
                 }} />;
             })}
@@ -1215,8 +1210,7 @@ function GroupsList(view: PluginSidebarViewProps) {
               setDialog({ kind: "decorate", target: { kind: "workspaces", key: dialog.reference.key, name } })
             }
             onArchived={() => {
-              const cleaned = withoutDecorations([["workspaces", [dialog.reference.key]]]);
-              if (cleaned) void saveDecorations(cleaned);
+              void saveDecorations(current => withoutDecorations(current, [["workspaces", [dialog.reference.key]]]));
             }}
             onClose={closeDialog}
           />
@@ -1229,8 +1223,7 @@ function GroupsList(view: PluginSidebarViewProps) {
             onSave={(decoration) => {
               const target = dialog.target;
               setDialog(null);
-              const next = withDecoration(target.kind, target.key, decoration);
-              if (next) void saveDecorations(next);
+              void withDecoration(target.kind, target.key, decoration);
             }}
             onClose={closeDialog}
           />
@@ -1238,14 +1231,12 @@ function GroupsList(view: PluginSidebarViewProps) {
         {dialog?.kind === "delete-group" ? (
           <DeleteGroupDialog
             group={dialog.group}
-            count={dialog.group.projects.filter((key) => byKey.has(key)).length}
+            count={dialog.group.projects.length}
             theme={view.theme}
             onConfirm={() => {
               const id = dialog.group.id;
               setDialog(null);
-              void saveGroups(removeGroup(groups, id));
-              const cleaned = withDecoration("groups", id, null);
-              if (cleaned) void saveDecorations(cleaned);
+              void deleteGroup(id, true);
             }}
             onClose={closeDialog}
           />

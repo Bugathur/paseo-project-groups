@@ -79,6 +79,7 @@ function loadClient(file, host = {}) {
   vm.runInNewContext(outputText, {
     exports,
     require(name) {
+      if (name === "./navigation-data") return host;
       assert.ok(name in modules, `Unexpected import: ${name}`);
       return modules[name];
     },

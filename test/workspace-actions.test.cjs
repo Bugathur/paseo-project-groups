@@ -29,6 +29,7 @@ function load(file, host, browser = {}) {
   vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, `../client/${file}`), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, { exports, require: name => {
+    if (name === "./navigation-data") return host;
     if (["./model", "./group-tree", "./navigation", "./workspace-chat"].includes(name)) return load(`${name.slice(2)}.ts`, host, browser);
     assert.ok(name in modules, name); return modules[name];
   }, AbortController, setTimeout, clearTimeout, ...browser });

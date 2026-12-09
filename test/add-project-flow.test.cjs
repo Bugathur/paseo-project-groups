@@ -157,7 +157,11 @@ function placementHook(h) {
   });
   const groups = [{ id: "parent", name: "Parent", projects: [] }, { id: "group", name: "Group", parentId: "parent", projects: [] }];
   let input = { projects: [], groups, parents: {}, ready: true,
-    save: async next => { saved.push(plain(next)); }, reveal: keys => revealed.push([...keys]),
+    save: async transform => {
+      const next = transform({ groups: input.groups, parents: input.parents });
+      if (next) { saved.push(plain(next)); input = { ...input, ...next }; }
+      return true;
+    }, reveal: keys => revealed.push([...keys]),
   }, tree;
   function Hook() { useGroupProjectCreation(input); return null; }
   return { saved, errors, revealed,

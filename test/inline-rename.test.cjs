@@ -27,6 +27,7 @@ function loader(overrides = {}) {
     vm.runInNewContext(ts.transpileModule(readFileSync(path.join(__dirname, "../client", file), "utf8"), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText, { exports, require: name => {
+      if (name === "./navigation-data") return modules["@getpaseo/plugin/client"];
       if (name in modules) return modules[name];
       assert.ok(name.startsWith("./"), name);
       return load(`${name.slice(2)}${name === "./editable-menu-modal" ? ".tsx" : ".ts"}`);

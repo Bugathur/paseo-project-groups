@@ -6,13 +6,14 @@ import { addProjectFlow } from "./add-project-flow";
 import { groupAncestors } from "./group-tree";
 import { useT } from "./i18n";
 import { placeProject, type Parents, type Placement } from "./model";
+import type { SettingsTransform } from "./save";
 
 export function useGroupProjectCreation(input: {
   projects: readonly ProjectRef[];
   groups: readonly ProjectGroup[];
   parents: Parents;
   ready: boolean;
-  save: (placement: Placement) => Promise<void>;
+  save: (placement: SettingsTransform<Placement>) => Promise<boolean>;
   reveal: (keys: readonly string[]) => void;
 }) {
   const state = useSyncExternalStore(addProjectFlow.subscribe, addProjectFlow.getSnapshot, () => null);
@@ -40,7 +41,9 @@ export function useGroupProjectCreation(input: {
     ]);
     saving.current = state.id;
     if (!next) { reveal(); addProjectFlow.consume(state.id); saving.current = null; return; }
-    void input.save(next).then(reveal).catch((error: unknown) => {
+    void input.save(({ groups, parents }) => groups.some(group => group.id === state.groupId)
+      ? placeProject(groups, parents, project.key, { kind: "into-group", groupId: state.groupId }) : null,
+    ).then(saved => { if (saved) reveal(); }).catch((error: unknown) => {
       toast.error(t("group.addProjectFailed", { reason: error instanceof Error ? error.message : String(error) }));
     }).finally(() => { addProjectFlow.consume(state.id); saving.current = null; });
   }, [state, input, toast, t]);

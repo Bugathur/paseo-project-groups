@@ -1,12 +1,10 @@
 import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
 import {
-  useWorkspace,
-  useWorkspaces,
-  useProject,
   type PluginSidebarViewProps,
   type ProjectRef,
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
+import { useWorkspace, useWorkspaces, useProject } from "./navigation-data";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -445,16 +443,15 @@ export function UngroupedHeader({
   const status = useFoldedStatus(collapsed && look.showFoldedStatus ? inside : null);
   const holdsActive = useHoldsActive(view, collapsed ? inside : null);
   return (
-    <View ref={slotRef}>
+    <View ref={slotRef} style={styles.header}
+      onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(collapsed ? "common.expand" : "common.collapse", { name: title })}
         accessibilityState={{ expanded: !collapsed }}
         {...sidebarNavProps({ pgNav: "" })}
         onPress={toggle}
-        onHoverIn={hover.onHoverIn}
-        onHoverOut={hover.onHoverOut}
-        style={styles.header}
+        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: look.header }}
       >
         {holdsActive ? <ActiveFill theme={view.theme} inset={4} /> : null}
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon - 1} color={muted} />
@@ -464,11 +461,11 @@ export function UngroupedHeader({
         <Text selectable={false} numberOfLines={1} style={styles.mutedHeading}>
           {title}
         </Text>
-        {hostId ? <ProviderRefreshButton hostId={hostId} color={muted} visible={hover.show} /> : null}
-        <Text selectable={false} style={styles.detail}>
-          {count}
-        </Text>
       </Pressable>
+      {hostId ? <ProviderRefreshButton hostId={hostId} color={muted} visible={hover.show} /> : null}
+      <Text selectable={false} style={styles.detail}>
+        {count}
+      </Text>
     </View>
   );
 }
@@ -744,7 +741,7 @@ export function WorkspaceRow({
 }
 
 /** The line under a workspace name: its branch, then its labels, like the app's meta row. */
-function MetaLine({
+export function MetaLine({
   hostId,
   branch,
   labels,
@@ -795,7 +792,7 @@ function MetaLine({
 }
 
 /** A compact age that keeps itself current. */
-function TimeAgo({ iso, style }: { iso: string; style: object }) {
+export function TimeAgo({ iso, style }: { iso: string; style: object }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);
@@ -837,7 +834,7 @@ export function ProjectBlock({
   onMenu: (reference: ProjectRef) => void;
   onCreateWorkspace?: (reference: ProjectRef) => void;
   onRemove?: (reference: ProjectRef) => void;
-  renderWorkspace: (workspace: WorkspaceRef, indent: number, projectPrefix?: string) => ReactNode;
+  renderWorkspace: (workspace: WorkspaceRef, indent: number, projectPrefix?: string, rowIndex?: number) => ReactNode;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
   /** Sub-project blocks, hidden while folded. */
@@ -902,7 +899,7 @@ export function ProjectBlock({
               <Icon name="GripVertical" size={look.icon} color={muted} />
             </Pressable>
             <View style={{ flex: 1, minWidth: 0 }}>
-              {workspaces.map(workspace => renderWorkspace(workspace, 0, name))}
+              {workspaces.map((workspace, index) => renderWorkspace(workspace, 0, name, index))}
             </View>
           </View>
         ) : (
@@ -999,7 +996,7 @@ export function ProjectBlock({
       </View>
       {collapsed
         ? null
-         : look.compactProjects ? null : workspaces.map((workspace) => renderWorkspace(workspace, look.workspaceIndent + shift))}
+          : look.compactProjects ? null : workspaces.map((workspace, index) => renderWorkspace(workspace, look.workspaceIndent + shift, undefined, index))}
       {collapsed ? null : children}
     </View>
   );
@@ -1029,15 +1026,16 @@ export function HostSection({ groupId, hostId, title, projects, collapsed, view,
   const status = useFoldedStatus(collapsed && look.showFoldedStatus ? inside : null);
   const active = useHoldsActive(view, collapsed ? inside : null);
   return <View>
-    <View ref={ref}>
+    <View ref={ref} onPointerEnter={hover.onHoverIn} onPointerLeave={hover.onHoverOut}
+      style={[styles.header, {
+        paddingLeft: look.projectIndent,
+        backgroundColor: view.theme.colors.surface1,
+        borderRadius: 6,
+      }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: !collapsed }}
-        onHoverIn={hover.onHoverIn} onHoverOut={hover.onHoverOut}
         {...sidebarNavProps({ pgNav: "" })}
-        onPress={() => { if (!controller.recentlyDropped()) onToggle(); }} style={[styles.header, {
-          paddingLeft: look.projectIndent,
-          backgroundColor: view.theme.colors.surface1,
-          borderRadius: 6,
-        }]}>
+        onPress={() => { if (!controller.recentlyDropped()) onToggle(); }}
+        style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: look.header }}>
         {active ? <ActiveFill theme={view.theme} inset={4} /> : null}
         <Icon name={collapsed ? "ChevronRight" : "ChevronDown"} size={look.icon} color={view.theme.colors.foregroundMuted} />
         <Badged status={status} theme={view.theme} reserve={look.showFoldedStatus}>
@@ -1046,8 +1044,8 @@ export function HostSection({ groupId, hostId, title, projects, collapsed, view,
         <Text numberOfLines={1} style={[styles.projectName, {
           fontWeight: "600", color: view.theme.colors.foreground,
          }]}>{title}</Text>
-        <ProviderRefreshButton hostId={hostId} color={view.theme.colors.foregroundMuted} visible={hover.show} />
       </Pressable>
+      <ProviderRefreshButton hostId={hostId} color={view.theme.colors.foregroundMuted} visible={hover.show} />
     </View>
     {collapsed ? null : children}
   </View>;

@@ -8,7 +8,7 @@ import {
   syncChanged, syncDocument, syncEditRpc, syncInitializeRpc, syncReadRpc, syncRestoreRpc,
   type SyncedConfig, type SyncRead, type SyncSnapshot,
 } from "../shared/sync";
-import { connectLocalDaemon } from "./project-icon";
+import { createDaemonConnection, type DaemonConnection } from "./daemon";
 import type { z } from "zod";
 
 type Stored = z.infer<typeof syncDocument.schema>;
@@ -106,29 +106,24 @@ export function registerSync(
   server: PluginServerContext,
   groups: PluginSettings<typeof groupsDocument.schema>,
   decorations: PluginSettings<typeof decorationsDocument.schema>,
+  connection: DaemonConnection = createDaemonConnection(),
 ) {
   const settings = server.registerSettings(syncDocument);
   let identity: Promise<string> | null = null;
   const service = createSyncService({
     read: () => ready(settings),
     legacy: async () => ({ groups: (await ready(groups)).values, decorations: (await ready(decorations)).values }),
-    serverId: () => identity ??= (async () => {
-      const daemon = await connectLocalDaemon("cid_project_groups_sync_id");
-      try {
-        const id = daemon.getLastServerInfoMessage()?.serverId;
-        if (!id) throw new Error("Daemon identity is unavailable");
-        return id;
-      } finally { await daemon.close(); }
-    })().catch((error) => { identity = null; throw error; }),
-    write: async (revision, values) => {
-      const daemon = await connectLocalDaemon("cid_project_groups_sync_write");
-      try {
-        const rpc = settingsRpc(syncDocument.id).write;
-        const result = rpc.output.parse(await daemon.invokePluginRpc("project-groups", rpc.name, { revision, values }));
-        if (result.status === "invalid") throw new Error(result.error);
-        return result.status === "saved";
-      } finally { await daemon.close(); }
-    },
+    serverId: () => identity ??= connection.run(async daemon => {
+      const id = daemon.getLastServerInfoMessage()?.serverId;
+      if (!id) throw new Error("Daemon identity is unavailable");
+      return id;
+    }).catch((error) => { identity = null; throw error; }),
+    write: (revision, values) => connection.run(async (daemon, call) => {
+      const rpc = settingsRpc(syncDocument.id).write;
+      const result = rpc.output.parse(await call(() => daemon.invokePluginRpc("project-groups", rpc.name, { revision, values })));
+      if (result.status === "invalid") throw new Error(result.error);
+      return result.status === "saved";
+    }),
   });
   server.handle(syncReadRpc, service.read);
   server.handle(syncApplyRpc, service.apply);
