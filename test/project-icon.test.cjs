@@ -1,29 +1,16 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
 const { test } = require("node:test");
-const vm = require("node:vm");
 const React = require("react");
 const { act, create } = require("react-test-renderer");
 const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
-const ts = require("typescript");
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function load(file, modules) {
-  const { outputText } = ts.transpileModule(readFileSync(path.join(__dirname, "..", file), "utf8"), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020,
-      jsx: ts.JsxEmit.ReactJSX,
-    },
-  });
-  const exports = {};
-  vm.runInNewContext(outputText, {
-    exports, Buffer, setTimeout, clearTimeout,
-    require: (name) => name === "./navigation-data" ? modules["@getpaseo/plugin/client"] : name in modules ? modules[name] : require(name),
-  });
-  return exports;
+  return require('./helpers/plugin.cjs').createClientLoader({
+    '@tanstack/react-query': require('@tanstack/react-query'),
+    ...modules, './navigation-data': modules['@getpaseo/plugin/client'],
+  })(file.replace(/^client\//, ''));
 }
 
 const serverLoad = require('./helpers/plugin.cjs').createLoader();

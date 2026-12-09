@@ -80,4 +80,16 @@ function createLoader(overrides = {}, globals = {}) {
   }
   return load;
 }
-module.exports = { createLoader, theme, plain, ready };
+/** Resolve legacy component-level mocks by module identity, even after moving imports. */
+function createClientLoader(modules = {}, globals = {}) {
+  const overrides = {};
+  for (const [name, value] of Object.entries(modules)) {
+    if (!name.startsWith('.')) { overrides[name] = value; continue; }
+    const base = path.resolve(ROOT, 'client', name);
+    const target = [base + '.ts', base + '.tsx', base].find(file => existsSync(file) && /\.tsx?$/.test(file));
+    if (target) overrides[path.relative(ROOT, target)] = value;
+  }
+  const load = createLoader(overrides, globals);
+  return file => load(path.join('client', file));
+}
+module.exports = { createLoader, createClientLoader, theme, plain, ready };
