@@ -208,6 +208,8 @@ npm run typecheck
 
 To check changes in Paseo, install the local checkout with the `project-groups` ID and reload the plugin as described above. Before finishing changes, run both local checks: `npm test` and `npm run typecheck`.
 
+`npm run lint` enforces a 600-line file limit, including tests, comments and blank lines. Current violations and the module-splitting plan are listed in [REFACTORING.md](REFACTORING.md); this check reports errors until that refactor is complete.
+
 ## License
 
 MIT. Original plugin: [topar12/paseo-project-groups](https://github.com/topar12/paseo-project-groups); fork: [Bugathur/paseo-project-groups](https://github.com/Bugathur/paseo-project-groups).

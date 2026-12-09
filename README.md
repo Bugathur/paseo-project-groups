@@ -208,6 +208,8 @@ npm run typecheck
 
 Для проверки изменений в Paseo установите локальный checkout с ID `project-groups` и перезагрузите плагин, как описано выше. Перед завершением изменений выполняйте обе локальные проверки: `npm test` и `npm run typecheck`.
 
+`npm run lint` проверяет лимит 600 строк на файл, включая тесты, комментарии и пустые строки. Текущие превышения и план разделения модулей описаны в [REFACTORING.md](REFACTORING.md); до завершения рефакторинга эта проверка сообщает об ошибках.
+
 ## Лицензия
 
 MIT. Оригинальный плагин: [topar12/paseo-project-groups](https://github.com/topar12/paseo-project-groups), форк: [Bugathur/paseo-project-groups](https://github.com/Bugathur/paseo-project-groups).

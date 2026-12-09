@@ -349,7 +349,6 @@ export function useDragSlot(id: string, slot: Slot): (node: View | null) => void
   return useCallback(
     (node: View | null) => controller.register(id, slotRef.current, node),
     // The signature changes when the slot moves to another group, which re-registers it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [controller, id, signature],
   );
 }
