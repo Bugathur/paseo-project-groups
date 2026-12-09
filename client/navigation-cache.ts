@@ -48,8 +48,13 @@ export class NavigationCache {
     }
     if (changed) this.changed();
   }
-  retainHosts(hosts: readonly PluginHostSummary[]) {
+  retainHosts(hosts: readonly PluginHostSummary[], membership: Membership) {
     const ids = new Set(hosts.map(host => host.serverId));
+    // Host summaries and entity collections are separate subscriptions. A live
+    // SDK reference is sufficient evidence that its host must not be discarded.
+    for (const kind of ENTITY_KINDS) {
+      for (const reference of membership[kind]) ids.add(reference.hostId);
+    }
     let changed = false;
     for (const kind of ENTITY_KINDS) {
       for (const [key, entity] of this.data[kind]) {

@@ -115,6 +115,10 @@ function makeHarness({
   appearance = {},
   activeAgent = null,
   activeWorkspace = null,
+  hosts = [
+    { serverId: "host-a", label: "MacBook", status: "online" },
+    { serverId: "host-b", label: "Linux Box", status: "online" },
+  ],
 } = {}) {
   const workspaceRefCalls = [];
   const openedAgents = [];
@@ -245,10 +249,7 @@ function makeHarness({
         reload: async () => {},
       };
     },
-    useHosts: () => [
-      { serverId: "host-a", label: "MacBook", status: "online" },
-      { serverId: "host-b", label: "Linux Box", status: "online" },
-    ],
+    useHosts: () => hosts,
     useProjects: (query) => queryItems(projects, query),
     useWorkspaces: (query) => queryItems(workspaces, query),
     useAgents: (query) => queryItems(agents, query),

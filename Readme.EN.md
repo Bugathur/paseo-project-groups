@@ -208,7 +208,7 @@ npm run typecheck
 
 To check changes in Paseo, install the local checkout with the `project-groups` ID and reload the plugin as described above. Before finishing changes, run `npm test`, `npm run typecheck` and `npm run lint` locally.
 
-`npm run lint` enforces a 600-line file limit, including tests, comments and blank lines. All files meet the limit; the extracted module structure is documented in [REFACTORING.md](REFACTORING.md).
+`npm run lint` enforces a 600-line file limit, including tests, comments and blank lines.
 
 ## License
 
