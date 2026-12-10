@@ -19,15 +19,19 @@ function setup() {
     exports, require: name => modules[name],
     setTimeout: fn => { timers.set(++id, fn); return id; }, clearTimeout: id => timers.delete(id),
   });
-  let controls, tree;
-  function Child() { controls = exports.useWorkspaceTooltip(); return null; }
+  let controls, action, tree;
+  function Child() {
+    controls = exports.useWorkspaceTooltip();
+    action = exports.useActionTooltip("새 워크스페이스", () => {});
+    return React.createElement("View", { ref: action.ref });
+  }
   act(() => { tree = create(React.createElement(exports.WorkspaceTooltipProvider, {
     theme: { colors: {} },
   }, React.createElement(Child)), {
     createNodeMock: () => ({ measureInWindow: cb => cb(0, 20, 280, 600) }),
   }); });
   const flush = () => act(() => { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()); });
-  return { get controls() { return controls; }, tree, flush };
+  return { get controls() { return controls; }, get action() { return action; }, tree, flush };
 }
 
 test("tooltip displays the target host path and replaces it when hovering another workspace", () => {
@@ -54,5 +58,24 @@ test("leaving the row cancels pending hover and stale measurements cannot reopen
   assert.equal(h.tree.root.findAllByType("Text").length, 0);
   act(() => h.controls.show({ measureInWindow() { assert.fail("cancelled hover measured"); } }, "/remote/path"));
   act(() => h.controls.hide()); h.flush();
+  act(() => h.tree.unmount());
+});
+
+test("action hints replace path hints, support focus and cancel on press or blur", () => {
+  const h = setup();
+  act(() => h.controls.show({ measureInWindow: cb => cb(0, 120, 280, 28) }, "/remote/path"));
+  h.flush();
+  let stopped = false;
+  act(() => h.action.onHoverIn({ stopPropagation() { stopped = true; } }));
+  assert.equal(stopped, true);
+  h.flush();
+  assert.equal(h.tree.root.findByType("Text").props.children, "새 워크스페이스");
+  act(() => h.action.onPressIn());
+  assert.equal(h.tree.root.findAllByType("Text").length, 0);
+  act(() => h.action.onFocus());
+  h.flush();
+  assert.equal(h.tree.root.findByType("Text").props.children, "새 워크스페이스");
+  act(() => h.action.onBlur());
+  assert.equal(h.tree.root.findAllByType("Text").length, 0);
   act(() => h.tree.unmount());
 });

@@ -45,7 +45,7 @@ function loadClient(file, host = {}) {
     "./group-tree": {},
     "./editable-menu-modal": { EditableMenuModal: ({ children }) => React.createElement(Modal, null, children) },
     "./project-actions": {},
-    "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
+    "./workspace-tooltip": { useActionTooltip: (_label, onHoverIn) => ({ onHoverIn }), useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
     "./i18n": { useT: () => (key) => key },
     "./model": { mostUrgent: () => "done", compareWorkspaceTimes: () => () => 0, compactTimeAgo: () => "" },
     "./project-icon": { ProjectIcon: "ProjectIcon" },

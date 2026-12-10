@@ -68,3 +68,25 @@ export function useWorkspacePathHover(path: string | undefined) {
   useEffect(() => hide, [hide, path]);
   return { ref: target, onHoverIn: () => show(target.current, path ?? ""), onHoverOut: hide };
 }
+
+/** Action hints share the overlay with path hints so only one can be visible. */
+export function useActionTooltip(label: string, onHoverIn: () => void) {
+  const target = useRef<View>(null);
+  const { show, hide } = useWorkspaceTooltip();
+  useEffect(() => hide, [hide, label]);
+  return {
+    ref: target,
+    onHoverIn: (event?: { stopPropagation(): void }) => {
+      event?.stopPropagation();
+      onHoverIn();
+      show(target.current, label);
+    },
+    onHoverOut: (event?: { stopPropagation(): void }) => {
+      event?.stopPropagation();
+      hide();
+    },
+    onFocus: () => show(target.current, label),
+    onBlur: hide,
+    onPressIn: hide,
+  };
+}

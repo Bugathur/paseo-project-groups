@@ -48,7 +48,7 @@ function render(name, props, { showFoldedStatus, statuses, workspaces = [] }) {
     "./chat-title": { useChatTitle: () => null },
     "./new-chat": { NewChatButton: () => null },
     "./provider-refresh": { ProviderRefreshButton: () => null },
-    "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
+    "./workspace-tooltip": { useActionTooltip: (_label, onHoverIn) => ({ onHoverIn }), useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
     "./i18n": { useT: () => (key) => key },
     "./model": model,
     "./project-icon": { ProjectIcon: "ProjectIcon" },

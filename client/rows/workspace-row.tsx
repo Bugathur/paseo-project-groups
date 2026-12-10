@@ -1,4 +1,4 @@
-import { type PluginSidebarViewProps, type WorkspaceRef } from "@getpaseo/plugin/client";
+import { type PluginSidebarViewProps, type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
 import { useWorkspace } from "../navigation-data";
 import { useCallback, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -21,6 +21,7 @@ export function WorkspaceRow({
   onMenu,
   relation,
   projectPrefix,
+  onCreateWorkspace,
 }: {
   reference: WorkspaceRef;
   indent: number;
@@ -34,6 +35,7 @@ export function WorkspaceRow({
     trailing: ReactNode;
   };
   projectPrefix?: string;
+  onCreateWorkspace?: (reference: ProjectRef) => void;
 }) {
   const look = useLook();
   const styles = useRowStyles(view.theme);
@@ -51,6 +53,8 @@ export function WorkspaceRow({
     labels: item.labels,
     enteredAt: item.statusEnteredAt,
     directory: item.directory,
+    project: item.project,
+    projectName: item.projectDisplayName,
   }));
   const pathHover = useWorkspacePathHover(workspace?.directory);
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
@@ -106,8 +110,16 @@ export function WorkspaceRow({
         ) : null}
       </View>
       {relation?.trailing}
-      <RowActions show={hover.show} slots={view.layout.platform === "web" ? 2 : 1} iconSize={look.icon} detail={trailing}>
+      <RowActions show={hover.show} slots={(view.layout.platform === "web" ? 2 : 1) + (projectPrefix !== undefined && onCreateWorkspace ? 1 : 0)} iconSize={look.icon} detail={trailing}>
         <NewChatButton reference={reference} name={workspace.title} view={view} size={look.icon} onHoverIn={hover.onHoverIn} />
+        {projectPrefix !== undefined && onCreateWorkspace ? <ActionButton
+          icon="FolderPlus"
+          label={t("project.newWorkspace", { name: workspace.projectName })}
+          color={view.theme.colors.foregroundMuted}
+          size={look.icon}
+          onPress={() => onCreateWorkspace(workspace.project)}
+          onHoverIn={hover.onHoverIn}
+        /> : null}
         <ActionButton
           icon="Ellipsis"
           label={t("workspace.actions", { name: workspace.title })}
