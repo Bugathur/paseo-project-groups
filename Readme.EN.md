@@ -1,5 +1,7 @@
 # Project groups for Paseo — Bugathur fork
 
+For plugin authors: [Project and workspace menu extensions — v1 contract and example](MENU_EXTENSIONS.md).
+
 **Documentation language:** [Русский](README.md) · English
 
 A Paseo sidebar with project groups, nested groups, and a more compact workspace layout.

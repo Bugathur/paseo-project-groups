@@ -82,6 +82,24 @@ test('workspace row opens its own host-qualified workspace and menu, or delegate
   h.close();
 });
 
+test('compact creation opens the owning remote project without opening the workspace', () => {
+  const project = { kind: 'project', hostId: 'remote', id: 'p', key: '["remote","p"]' };
+  const h = harness({ project, projectDisplayName: 'Remote project' });
+  const created = [];
+  h.update({ row: { projectPrefix: 'Remote project', onCreateWorkspace: ref => created.push(ref) } });
+  const button = h.tree.root.findAllByType('Pressable').find(n =>
+    n.props.accessibilityLabel === 'New workspace in Remote project' &&
+    n.findAllByType('Icon').some(icon => icon.props.name === 'FolderPlus'));
+  assert.ok(button);
+  assert.match(button.props.accessibilityLabel, /Remote project/);
+  act(() => button.props.onPress());
+  assert.deepEqual(created, [project]);
+  assert.deepEqual(h.opened, []);
+  h.update({ row: { projectPrefix: undefined } });
+  assert.equal(h.tree.root.findAllByType('Icon').filter(icon => icon.props.name === 'FolderPlus').length, 0);
+  h.close();
+});
+
 test('row action controls remain mounted on hover and stay visible on compact layouts', () => {
   const h = harness();
   const controls = () => h.tree.root.findAllByType('View').find(n => flatten(n.props.style).position === 'absolute' &&

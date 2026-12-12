@@ -11,6 +11,7 @@ export interface LocalDaemon {
   getConnectionState?(): { status: string };
   getLastServerInfoMessage(): { serverId: string } | null;
   listProjects(): Promise<{ projects?: unknown }>;
+  addProject(cwd: string): Promise<{ project: { projectId: string } | null; error: string | null }>;
   getProjectIcon(projectId: string): Promise<{ icon: DaemonIcon | null; error?: string | null }>;
   removeProject(projectId: string): Promise<{ removedWorkspaceIds?: readonly string[] }>;
   renameProject(projectId: string, customName: string | null): Promise<{ customName: string | null }>;

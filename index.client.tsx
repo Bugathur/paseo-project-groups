@@ -9,11 +9,14 @@ import { addProjectFlow } from "./client/add-project-flow";
 import { registerProjectActions } from "./client/project-actions";
 import { NavigationCache } from "./client/navigation-cache";
 import { NavigationData } from "./client/navigation-data";
+import { createMenuStore } from "./client/menu-registry";
+import { MenuStoreContext } from "./client/dialogs/external-menu-items";
 
 const APPEARANCE_SETTINGS_ID = "appearance";
 
 export default function contribute(client: PluginClientContext) {
   const navigationCache = new NavigationCache();
+  const menuStore = createMenuStore();
   const actions: ViewActions = {
     openAppearanceSettings: () => client.openSettings(APPEARANCE_SETTINGS_ID),
   };
@@ -22,12 +25,15 @@ export default function contribute(client: PluginClientContext) {
   function SidebarView(props: PluginSidebarViewProps) {
     return (
       <ViewActionsContext.Provider value={actions}>
-        <NavigationData cache={navigationCache}><GroupsView {...props} /></NavigationData>
+        <MenuStoreContext.Provider value={menuStore}>
+          <NavigationData cache={navigationCache}><GroupsView {...props} /></NavigationData>
+        </MenuStoreContext.Provider>
       </ViewActionsContext.Provider>
     );
   }
 
   const cleanups = [
+    menuStore.dispose,
     () => navigationCache.clear(),
     () => addProjectFlow.dispose(),
     registerProjectActions(client),

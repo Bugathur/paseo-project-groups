@@ -4,6 +4,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useLook } from "../look";
 import { useRowStyles } from "./styles";
+import { useActionTooltip } from "../workspace-tooltip";
 
 export function ActionButton({
   icon,
@@ -23,15 +24,16 @@ export function ActionButton({
   onHoverIn: () => void;
   disabled?: boolean;
 }) {
+  const tooltip = useActionTooltip(label, onHoverIn);
   return (
     <Pressable
+      {...tooltip}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
       hitSlop={4}
       onPress={onPress}
-      onHoverIn={onHoverIn}
       style={{ padding: 3, borderRadius: 4 }}
     >
       <Icon name={icon} size={size} color={color} />

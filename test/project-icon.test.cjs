@@ -251,7 +251,7 @@ test("project rows honor the icon visibility setting and keep overrides visible"
     "./chat-title": { useChatTitle: () => null },
     "./new-chat": { NewChatButton: () => null },
     "./provider-refresh": { ProviderRefreshButton: () => null },
-    "./workspace-tooltip": { useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
+    "./workspace-tooltip": { useActionTooltip: (_label, onHoverIn) => ({ onHoverIn }), useWorkspacePathHover: () => ({ ref: null, onHoverIn() {}, onHoverOut() {} }) },
     "./i18n": { useT: () => key => key },
     "./look": { useLook: () => ({ showProjectIcons, icon: 13 }) },
     "./decor": { useDecorations: () => ({ get: () => ({ icon: override, color: null }) }) },

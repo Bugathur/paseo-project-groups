@@ -405,6 +405,7 @@ export function RelationshipWorkspace({
   onMenu,
   projectPrefix,
   rowIndex,
+  onCreateWorkspace,
 }: {
   reference: WorkspaceRef;
   indent: number;
@@ -412,12 +413,13 @@ export function RelationshipWorkspace({
   onMenu: (ref: WorkspaceRef) => void;
   projectPrefix?: string;
   rowIndex?: number;
+  onCreateWorkspace?: React.ComponentProps<typeof WorkspaceRow>["onCreateWorkspace"];
 }) {
   const { model, view } = sidebar;
   const agents = model.byWorkspace.get(reference.key) ?? [];
   const related = agents.filter((agent) => model.parents.has(agent.key) || model.children.has(agent.key));
   if (!related.length) {
-    return <WorkspaceRow reference={reference} indent={indent} view={view} onMenu={onMenu} projectPrefix={projectPrefix} />;
+    return <WorkspaceRow reference={reference} indent={indent} view={view} onMenu={onMenu} onCreateWorkspace={onCreateWorkspace} projectPrefix={projectPrefix} />;
   }
   const singleRoot = agents.length === 1;
   const activeKey = view.active.agent ? model.rootOf.get(view.active.agent.key)?.key ?? view.active.agent.key : null;
@@ -431,6 +433,7 @@ export function RelationshipWorkspace({
       <WorkspaceRow
         reference={reference}
         projectPrefix={projectPrefix}
+        onCreateWorkspace={onCreateWorkspace}
         indent={indent}
         view={view}
         onMenu={onMenu}

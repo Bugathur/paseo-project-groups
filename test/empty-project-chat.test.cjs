@@ -21,7 +21,7 @@ function mount(workspaces = [], collapsed = false) {
     "./decor": { useDecorations: () => ({ get: () => ({ color: null, icon: null }) }) },
     "./model": { mostUrgent: () => "done", compareWorkspaceTimes: () => () => 0 },
     "./project-icon": { ProjectIcon: "ProjectIcon" }, "./running-spinner": {}, "./web": { sidebarNavProps: () => ({}) },
-    "./labels": {}, "./chat-title": {}, "./workspace-tooltip": {}, "./new-chat": {},
+    "./labels": {}, "./chat-title": {}, "./workspace-tooltip": { useActionTooltip: (_label, onHoverIn) => ({ onHoverIn }) }, "./new-chat": {},
     "./provider-refresh": { ProviderRefreshButton: () => null },
   };
   modules["./navigation-data"] = modules["@getpaseo/plugin/client"];

@@ -8,6 +8,7 @@ import { markWorkspaceRpc } from "../../shared/rpc";
 import { EditableMenuModal } from "../editable-menu-modal";
 import { type Theme, MenuRow, errorText, closeOnDismiss, Buttons, DialogButton, Body } from "./common";
 import { WorkspaceLabelsDialog } from "./workspace-labels";
+import { ExternalMenuItems } from "./external-menu-items";
 
 function WorkspaceProjectLink({ reference, theme, onPress }: {
   reference: ProjectRef; theme: Theme; onPress: (project: ProjectRef) => void;
@@ -47,6 +48,7 @@ export function WorkspaceMenuDialog({
     labels: item.labels,
     status: item.status,
     project: item.project,
+    projectKind: item.projectKind,
   }));
   const [step, setStep] = useState<"menu" | "rename" | "archive" | "labels">("menu");
   const mark = useRpc(markWorkspaceRpc);
@@ -247,6 +249,9 @@ export function WorkspaceMenuDialog({
             onPress={() => copy(workspace.branch ?? "", t("toast.branchCopied"))}
           />
         ) : null}
+        <ExternalMenuItems theme={theme} onClose={onClose} context={{ target: "workspace",
+          hostId: reference.hostId, projectId: workspace.project.id, workspaceId: reference.id,
+          ...(workspace.projectKind && { projectKind: workspace.projectKind }) }} />
         <MenuRow
           label={t("workspace.archive")}
           icon="Archive"

@@ -34,6 +34,12 @@ In compact `project: workspace` rows, the workspace's ⋯ also opens the owning 
 
 Use the pencil in a project/workspace menu header, or double-click its title, to rename it in place. Enter/checkmark saves; Escape/cancel discards the draft. Existing rename/settings actions remain. A project with no active workspaces has its own chat button, opening the standard first-workspace setup for that project; pinned and hidden background workspaces do not count as empty.
 
+## Cloning a project
+
+Choose **Clone project…** in a project's ⋯ menu, enter a name and an absolute destination path on that project's host. The destination's parent folder must exist; the destination itself must not exist. Project groups clones the project's `origin` into an independent checkout, registers a new project and creates one directory workspace. The new project goes into the same group (and under the same parent project, if applicable), and its workspace opens automatically.
+
+Local changes, unpushed commits and chat history are not copied. Git uses the host's configured credentials without interactive prompts. For remote hosts, an updated Project groups installation must be loaded on that host. Cloning runs in the background while the dialog checks its status. A failed Git clone cleans up its newly created folder; if registration or workspace creation fails after cloning, the checkout stays on disk and the error shows its location.
+
 ## Sub-projects
 
 A project can sit under another project, for example a folder of plugins under the project that holds them. Open the ⋯ menu on the project and pick a parent under **Put under project**. It lists the other projects of the same group, or of Ungrouped.

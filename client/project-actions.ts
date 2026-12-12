@@ -1,7 +1,9 @@
 import type { PluginClientContext, ProjectRef } from "@getpaseo/plugin/client";
-import { projectIdsRpc, renameProjectRpc } from "../shared/rpc";
+import { cloneProjectRpc, projectIdsRpc, renameProjectRpc } from "../shared/rpc";
+import type { RpcInput, RpcOutput } from "@getpaseo/plugin";
 
 interface Endpoint {
+  clone?(input: RpcInput<typeof cloneProjectRpc>): Promise<RpcOutput<typeof cloneProjectRpc>>;
   identity(): Promise<{ serverId: string }>;
   rename(input: { hostId: string; projectId: string; customName: string | null }): Promise<{ customName: string | null }>;
 }
@@ -33,6 +35,11 @@ export function createProjectActionRouter(timeoutMs = 10_000) {
   }
   return {
     register(endpoint: Endpoint) { endpoints.add(endpoint); return () => { endpoints.delete(endpoint); }; },
+    async clone(reference: ProjectRef, input: Omit<RpcInput<typeof cloneProjectRpc>, "hostId" | "projectId">) {
+      const endpoint = await resolve(reference);
+      if (!endpoint.clone) throw new Error("Update Project groups on the project host to enable cloning.");
+      return endpoint.clone({ ...input, hostId: reference.hostId, projectId: reference.id });
+    },
     async rename(reference: ProjectRef, customName: string | null): Promise<{ customName: string | null }> {
       const endpoint = await resolve(reference);
       return endpoint.rename({ hostId: reference.hostId, projectId: reference.id, customName });
@@ -43,7 +50,7 @@ export function createProjectActionRouter(timeoutMs = 10_000) {
 /** Independently evaluated client bundles share only this interface, just like config sync. */
 export function getProjectActionRouter(): ReturnType<typeof createProjectActionRouter> {
   // Retain the namespace used by installations with bounded host lookup.
-  const key = Symbol.for("paseo.project-groups.project-actions.v2");
+  const key = Symbol.for("paseo.project-groups.project-actions.v3");
   const shared = globalThis as unknown as Record<symbol, ReturnType<typeof createProjectActionRouter> | undefined>;
   return shared[key] ??= createProjectActionRouter();
 }
@@ -51,6 +58,7 @@ export function getProjectActionRouter(): ReturnType<typeof createProjectActionR
 export function registerProjectActions(client: PluginClientContext): () => void {
   return getProjectActionRouter().register({
     identity: () => client.rpc(projectIdsRpc, {}),
+    clone: input => client.rpc(cloneProjectRpc, input),
     rename: input => client.rpc(renameProjectRpc, input),
   });
 }

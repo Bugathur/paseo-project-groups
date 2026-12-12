@@ -9,6 +9,7 @@ import { groupPath } from "../group-tree";
 import type { ProjectGroup } from "../../shared/settings";
 import { EditableMenuModal } from "../editable-menu-modal";
 import { getProjectActionRouter } from "../project-actions";
+import { ExternalMenuItems } from "./external-menu-items";
 import {
   type Theme,
   MenuRow,
@@ -103,6 +104,7 @@ export function ProjectMenuDialog({
   onChooseParent,
   onUnnest,
   onNewWorkspace,
+  onClone,
   onOpenSettings,
   onDecorate,
   onRemove,
@@ -119,6 +121,7 @@ export function ProjectMenuDialog({
   onChooseParent: (parentKey: string) => void;
   onUnnest: () => void;
   onNewWorkspace: () => void;
+  onClone: () => void;
   /** Undefined where the app's project settings page can't be opened. */
   onOpenSettings?: () => void;
   onDecorate: (name: string) => void;
@@ -128,7 +131,7 @@ export function ProjectMenuDialog({
 }) {
   const t = useT();
   const toast = useToast();
-  const project = useProject(reference, (item) => ({ name: item.displayName, path: item.rootPath }));
+  const project = useProject(reference, (item) => ({ name: item.displayName, path: item.rootPath, kind: item.kind }));
   const name = project?.name ?? reference.id;
   const [step, setStep] = useState<"menu" | "groups" | "parents">("menu");
   const [query, setQuery] = useState("");
@@ -186,11 +189,14 @@ export function ProjectMenuDialog({
         ) : (
         <MenuSection title={t("project.actionsSection")} theme={theme}>
           <MenuRow label={t("project.newWorkspaceItem")} icon="Plus" theme={theme} onPress={onNewWorkspace} />
+          <MenuRow label={t("project.clone")} icon="CopyPlus" theme={theme} onPress={onClone} />
           <MenuRow label={t("project.moveToGroup")} icon="Layers" theme={theme} forward onPress={() => setStep("groups")} />
           <MenuRow label={t("project.parentSection")} icon="CornerDownRight" theme={theme} forward onPress={() => setStep("parents")} />
           {onOpenSettings ? (
             <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
           ) : null}
+          <ExternalMenuItems theme={theme} onClose={onClose} context={{ target: "project",
+            hostId: reference.hostId, projectId: reference.id, ...(project?.kind && { projectKind: project.kind }) }} />
           <MenuRow
             label={t("project.decorateItem")}
             icon="Palette"

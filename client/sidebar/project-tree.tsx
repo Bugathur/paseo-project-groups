@@ -61,9 +61,9 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
   // With relationships off, the project view shows plain rows: no lines, child count or highlight.
   const renderWorkspace = (reference: WorkspaceRef, indent: number, projectPrefix?: string, rowIndex?: number) =>
     look.showRelations ? (
-      <RelationshipWorkspace key={reference.key} reference={reference} indent={indent} sidebar={sidebar} onMenu={openWorkspaceMenu} projectPrefix={projectPrefix} rowIndex={rowIndex} />
+      <RelationshipWorkspace key={reference.key} reference={reference} indent={indent} sidebar={sidebar} onMenu={openWorkspaceMenu} onCreateWorkspace={openProjectWorkspace} projectPrefix={projectPrefix} rowIndex={rowIndex} />
     ) : (
-      <WorkspaceRow key={reference.key} reference={reference} indent={indent} view={view} onMenu={openWorkspaceMenu} projectPrefix={projectPrefix} />
+      <WorkspaceRow key={reference.key} reference={reference} indent={indent} view={view} onMenu={openWorkspaceMenu} onCreateWorkspace={openProjectWorkspace} projectPrefix={projectPrefix} />
     );
 
   const projectBlock = (reference: ProjectRef, groupId: string | null, nested = false): ReactNode => {

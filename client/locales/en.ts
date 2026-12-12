@@ -75,6 +75,10 @@ export const en = {
     deleteConfirm: "Delete",
   },
   project: {
+    clone: "Clone project…",
+    cloning: "Cloning…",
+    clonePath: "Destination folder on this host (absolute path)",
+    cloneBody: "Clone origin into a new folder on the same host and create a project with one workspace. Local changes and unpushed commits are not copied. The destination must not exist.",
     menuTitle: "Project: {{name}}",
     nameLabel: "Project name",
     rename: "Rename project",
@@ -152,6 +156,7 @@ export const en = {
     labelsDone: "Done",
   },
   toast: {
+    extensionFailed: "Could not run “{{name}}”.",
     pathCopied: "Path copied.",
     branchCopied: "Branch name copied.",
     copyFailed: "Couldn't copy. {{reason}}",
