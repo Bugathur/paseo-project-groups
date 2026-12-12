@@ -6,12 +6,15 @@ import { labelCatalogRpc, markWorkspaceRpc, projectIconRpc, projectIdsRpc, remov
 import { decorationsDocument, groupsDocument } from "./shared/settings";
 import { registerSync } from "./server/sync";
 import { createDaemonConnection } from "./server/daemon";
+import { createProjectCloner } from "./server/clone-project";
+import { cloneProjectRpc } from "./shared/rpc";
 
 export default function contribute(server: PluginServerContext) {
   // Host-scoped documents are stored by the daemon, so the server entry registers them.
   const groups = server.registerSettings(groupsDocument);
   const decorations = server.registerSettings(decorationsDocument);
   const daemon = createDaemonConnection();
+  server.handle(cloneProjectRpc, createProjectCloner(daemon));
   registerSync(server, groups, decorations, daemon);
   const projects = createProjectActions(daemon);
   server.handle(removeProjectRpc, projects.removeProject);

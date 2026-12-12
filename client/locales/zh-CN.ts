@@ -72,6 +72,10 @@ export const zhCN = {
     deleteConfirm: "删除",
   },
   project: {
+    clone: "克隆项目…",
+    cloning: "正在克隆…",
+    clonePath: "此主机上的目标文件夹（绝对路径）",
+    cloneBody: "将 origin 克隆到同一主机的新文件夹，并创建包含一个工作区的项目。不复制本地更改和未推送的提交。目标文件夹必须不存在。",
     dragHint: "拖动移至其他分组",
     menuTitle: "项目：{{name}}",
     nameLabel: "项目名称",

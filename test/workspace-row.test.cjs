@@ -87,7 +87,9 @@ test('compact creation opens the owning remote project without opening the works
   const h = harness({ project, projectDisplayName: 'Remote project' });
   const created = [];
   h.update({ row: { projectPrefix: 'Remote project', onCreateWorkspace: ref => created.push(ref) } });
-  const button = h.tree.root.findAllByType('Pressable').find(n => n.findAllByType('Icon').some(icon => icon.props.name === 'FolderPlus'));
+  const button = h.tree.root.findAllByType('Pressable').find(n =>
+    n.props.accessibilityLabel === 'New workspace in Remote project' &&
+    n.findAllByType('Icon').some(icon => icon.props.name === 'FolderPlus'));
   assert.ok(button);
   assert.match(button.props.accessibilityLabel, /Remote project/);
   act(() => button.props.onPress());

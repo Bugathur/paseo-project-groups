@@ -103,6 +103,7 @@ export function ProjectMenuDialog({
   onChooseParent,
   onUnnest,
   onNewWorkspace,
+  onClone,
   onOpenSettings,
   onDecorate,
   onRemove,
@@ -119,6 +120,7 @@ export function ProjectMenuDialog({
   onChooseParent: (parentKey: string) => void;
   onUnnest: () => void;
   onNewWorkspace: () => void;
+  onClone: () => void;
   /** Undefined where the app's project settings page can't be opened. */
   onOpenSettings?: () => void;
   onDecorate: (name: string) => void;
@@ -186,6 +188,7 @@ export function ProjectMenuDialog({
         ) : (
         <MenuSection title={t("project.actionsSection")} theme={theme}>
           <MenuRow label={t("project.newWorkspaceItem")} icon="Plus" theme={theme} onPress={onNewWorkspace} />
+          <MenuRow label={t("project.clone")} icon="CopyPlus" theme={theme} onPress={onClone} />
           <MenuRow label={t("project.moveToGroup")} icon="Layers" theme={theme} forward onPress={() => setStep("groups")} />
           <MenuRow label={t("project.parentSection")} icon="CornerDownRight" theme={theme} forward onPress={() => setStep("parents")} />
           {onOpenSettings ? (

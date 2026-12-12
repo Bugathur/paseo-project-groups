@@ -24,6 +24,7 @@ import { groupAncestors, groupPath, moveGroupInto } from "../group-tree";
 import { navigateTo } from "../navigation";
 import type { Dialog, DialogSetter, SaveConfiguration, SavePlacement } from "./types";
 import { withoutDecorations } from "./decorations";
+import { CloneProjectDialog } from "../dialogs/clone-project-dialog";
 
 interface Props {
   view: PluginSidebarViewProps;
@@ -206,6 +207,7 @@ export function SidebarDialogs({ view, dialog, setDialog, closeDialog, groups, p
           setDialog(null);
           openProjectWorkspace(dialog.reference);
         }}
+        onClone={() => setDialog({ kind: "clone-project", reference: dialog.reference })}
         onOpenSettings={WEB ? () => openProjectSettings(dialog.reference) : undefined}
         onDecorate={(name) =>
           setDialog({ kind: "decorate", target: { kind: "projects", key: dialog.reference.key, name } })
@@ -214,6 +216,26 @@ export function SidebarDialogs({ view, dialog, setDialog, closeDialog, groups, p
         onClose={closeDialog}
       />
     ) : null}
+    {dialog?.kind === "clone-project" ? <CloneProjectDialog key={dialog.reference.key}
+      reference={dialog.reference} view={view} onClose={closeDialog}
+      onCreated={async (projectId, workspaceId) => {
+        const key = JSON.stringify([dialog.reference.hostId, projectId]);
+        const saved = await savePlacement(current => {
+          const parent = current.parents[dialog.reference.key];
+          const groupId = groupOfProject(current.groups, parent ?? dialog.reference.key);
+          const placed = placeProject(current.groups, current.parents, key, groupId === null
+            ? { kind: "ungroup" } : { kind: "project-after", groupId, projectKey: parent ?? dialog.reference.key });
+          return parent && placed ? nestProject(placed.groups, placed.parents, key, parent) ?? placed : placed;
+        });
+        if (!saved) toast.error(t("toast.groupsSaveFailed"));
+        const parent = parents[dialog.reference.key];
+        const groupId = groupOfProject(groups, parent ?? dialog.reference.key);
+        reveal([`p:${key}`, ...(parent ? [`p:${parent}`] : []), ...(groupId === null
+          ? [ungroupedKeyOf(key)] : [`g:${groupId}`, ...groupAncestors(groups, groupId).map(id => `g:${id}`),
+            `h:${JSON.stringify([groupId, dialog.reference.hostId])}`])]);
+        view.navigation.openWorkspace({ kind: "workspace", hostId: dialog.reference.hostId, id: workspaceId,
+          key: JSON.stringify([dialog.reference.hostId, workspaceId]) });
+      }} /> : null}
     {dialog?.kind === "remove-project" ? (
       <RemoveProjectDialog
         reference={dialog.reference}

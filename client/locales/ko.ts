@@ -73,6 +73,10 @@ export const ko = {
     deleteConfirm: "지우기",
   },
   project: {
+    clone: "프로젝트 복제…",
+    cloning: "복제 중…",
+    clonePath: "이 호스트의 대상 폴더 (절대 경로)",
+    cloneBody: "같은 호스트의 새 폴더에 origin을 복제하고 워크스페이스 하나가 있는 프로젝트를 만듭니다. 로컬 변경과 푸시하지 않은 커밋은 복사되지 않습니다. 대상 폴더는 존재하지 않아야 합니다.",
     dragHint: "끌어서 다른 그룹으로 옮깁니다",
     menuTitle: "프로젝트: {{name}}",
     nameLabel: "프로젝트 이름",

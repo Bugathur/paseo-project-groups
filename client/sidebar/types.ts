@@ -10,6 +10,7 @@ export type Dialog =
   | { kind: "group-menu"; group: ProjectGroup }
   | { kind: "project"; reference: ProjectRef; workspace?: WorkspaceRef }
   | { kind: "remove-project"; reference: ProjectRef }
+  | { kind: "clone-project"; reference: ProjectRef }
   | { kind: "workspace"; reference: WorkspaceRef }
   | { kind: "delete-group"; group: ProjectGroup }
   | { kind: "decorate"; target: DecorateTarget };

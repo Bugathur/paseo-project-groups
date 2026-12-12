@@ -48,3 +48,19 @@ test("new bundles do not reuse an old shared router without bounded lookup", () 
   assert.notEqual(router, old);
   assert.equal(typeof router.rename, "function");
 });
+
+test("clone start and status polling reach only the owning host", async () => {
+  const router = load().createProjectActionRouter();
+  const received = [];
+  router.register({ identity: async () => ({ serverId: "local" }), clone: () => assert.fail("wrong host") });
+  router.register({ identity: async () => ({ serverId: "remote" }), clone: async input => {
+    received.push(input); return { status: "running" };
+  } });
+  const ref = { hostId: "remote", id: "source" };
+  await router.clone(ref, { operationId: "job", start: { targetDirectory: "/copy", customName: "Copy" } });
+  await router.clone(ref, { operationId: "job" });
+  assert.deepEqual(JSON.parse(JSON.stringify(received)), [
+    { hostId: "remote", projectId: "source", operationId: "job", start: { targetDirectory: "/copy", customName: "Copy" } },
+    { hostId: "remote", projectId: "source", operationId: "job" },
+  ]);
+});

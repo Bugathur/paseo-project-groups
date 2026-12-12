@@ -1,6 +1,19 @@
 import { defineRpc, PLUGIN_SVG_ICON_MAX_BYTES } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const cloneProjectRpc = defineRpc({
+  name: "project.clone",
+  input: z.object({
+    hostId: z.string().min(1), projectId: z.string().min(1), operationId: z.string().min(1).max(200),
+    start: z.object({ targetDirectory: z.string().trim().min(1), customName: z.string().trim().min(1) }).optional(),
+  }),
+  output: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("running") }),
+    z.object({ status: z.literal("error"), error: z.string() }),
+    z.object({ status: z.literal("done"), projectId: z.string(), workspaceId: z.string(), rootPath: z.string() }),
+  ]),
+});
+
 /**
  * Removes a project from Paseo through the plugin's local daemon connection, because the plugin
  * SDK has no project removal call. Paseo archives the project's workspaces; files on disk stay.
