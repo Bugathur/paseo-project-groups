@@ -9,6 +9,7 @@ import { groupPath } from "../group-tree";
 import type { ProjectGroup } from "../../shared/settings";
 import { EditableMenuModal } from "../editable-menu-modal";
 import { getProjectActionRouter } from "../project-actions";
+import { ExternalMenuItems } from "./external-menu-items";
 import {
   type Theme,
   MenuRow,
@@ -130,7 +131,7 @@ export function ProjectMenuDialog({
 }) {
   const t = useT();
   const toast = useToast();
-  const project = useProject(reference, (item) => ({ name: item.displayName, path: item.rootPath }));
+  const project = useProject(reference, (item) => ({ name: item.displayName, path: item.rootPath, kind: item.kind }));
   const name = project?.name ?? reference.id;
   const [step, setStep] = useState<"menu" | "groups" | "parents">("menu");
   const [query, setQuery] = useState("");
@@ -194,6 +195,8 @@ export function ProjectMenuDialog({
           {onOpenSettings ? (
             <MenuRow label={t("project.openSettings")} icon="Settings" theme={theme} onPress={onOpenSettings} />
           ) : null}
+          <ExternalMenuItems theme={theme} onClose={onClose} context={{ target: "project",
+            hostId: reference.hostId, projectId: reference.id, ...(project?.kind && { projectKind: project.kind }) }} />
           <MenuRow
             label={t("project.decorateItem")}
             icon="Palette"

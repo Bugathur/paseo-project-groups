@@ -149,6 +149,7 @@ export const ko = {
     labelsDone: "완료",
   },
   toast: {
+    extensionFailed: "‘{{name}}’ 작업을 실행할 수 없습니다.",
     pathCopied: "경로를 복사했습니다.",
     branchCopied: "브랜치 이름을 복사했습니다.",
     copyFailed: "복사하지 못했습니다. {{reason}}",

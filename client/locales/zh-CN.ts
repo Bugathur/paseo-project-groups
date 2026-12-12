@@ -147,6 +147,7 @@ export const zhCN = {
     labelsDone: "完成",
   },
   toast: {
+    extensionFailed: "无法执行“{{name}}”。",
     pathCopied: "已复制路径",
     branchCopied: "已复制分支名",
     copyFailed: "复制失败。{{reason}}",

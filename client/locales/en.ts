@@ -156,6 +156,7 @@ export const en = {
     labelsDone: "Done",
   },
   toast: {
+    extensionFailed: "Could not run “{{name}}”.",
     pathCopied: "Path copied.",
     branchCopied: "Branch name copied.",
     copyFailed: "Couldn't copy. {{reason}}",
