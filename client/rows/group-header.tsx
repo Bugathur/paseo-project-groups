@@ -22,6 +22,8 @@ export function GroupHeader({
   dragging,
   view,
   onToggle,
+  grouped,
+  onHostGrouping,
   onStartRename,
   onRename,
   onCancelRename,
@@ -40,6 +42,8 @@ export function GroupHeader({
   dragging: boolean;
   view: PluginSidebarViewProps;
   onToggle: (id: string) => void;
+  grouped: boolean;
+  onHostGrouping: (id: string, value: boolean) => void;
   onStartRename: (id: string) => void;
   onRename: (id: string, name: string) => void;
   onCancelRename: () => void;
@@ -112,6 +116,10 @@ export function GroupHeader({
     );
   }
 
+  const overridden = group.groupByHost !== undefined;
+  const groupingLabel = overridden
+    ? t(grouped ? "group.hostOn" : "group.hostOff", { name: group.name })
+    : t(grouped ? "group.hostDefaultOn" : "group.hostDefaultOff", { name: group.name });
   return (
     <View ref={slotRef} {...handle.pressCapture} style={dragging ? { opacity: 0.4 } : undefined}>
       <Pressable
@@ -154,7 +162,7 @@ export function GroupHeader({
         </Text>
         <RowActions
           show={hover.show}
-          slots={(onMenu ? 4 : 3) + (onAddProject ? 1 : 0)}
+          slots={(onMenu ? 5 : 4) + (onAddProject ? 1 : 0)}
           iconSize={look.icon}
           detail={
             <Text selectable={false} style={styles.detail}>
@@ -162,6 +170,14 @@ export function GroupHeader({
             </Text>
           }
         >
+          <View>
+            <ActionButton icon={grouped ? "Server" : "ServerOff"} label={groupingLabel}
+              color={grouped ? view.theme.colors.accent : muted} size={look.icon}
+              onPress={() => { if (!controller.recentlyDropped()) onHostGrouping(group.id, !grouped); }}
+              onHoverIn={hover.onHoverIn} />
+            {overridden ? <View pointerEvents="none" style={{ position: "absolute", right: 0, top: 0,
+              width: 4, height: 4, borderRadius: 2, backgroundColor: view.theme.colors.accent }} /> : null}
+          </View>
           {onAddProject ? <ActionButton icon="FolderPlus" label={t("group.addProject", { name: group.name })}
             color={muted} size={look.icon} disabled={addingProject}
             onPress={() => { if (!controller.recentlyDropped()) onAddProject(group); }} onHoverIn={hover.onHoverIn} /> : null}

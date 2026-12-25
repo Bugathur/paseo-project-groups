@@ -26,6 +26,7 @@ export interface Look {
   showBranch: boolean;
   showLabels: boolean;
   showPinned: boolean;
+  showExternalRelations: boolean;
   showRelations: boolean;
   workspaceSort: WorkspaceSort;
   workspaceTitle: WorkspaceTitle;
@@ -73,6 +74,7 @@ export function lookFrom(values: AppearanceValues): Look {
     showBranch: values.showBranch,
     showLabels: values.showLabels,
     showPinned: values.showPinned,
+    showExternalRelations: values.showExternalRelations,
     showRelations: values.showRelations,
     workspaceSort: values.workspaceSort,
     workspaceTitle: values.workspaceTitle,

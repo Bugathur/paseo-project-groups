@@ -1,5 +1,5 @@
 import type { ProjectGroup } from "../shared/settings";
-import { groupAncestors } from "./group-tree";
+import { groupAncestors, groupsByHost } from "./group-tree";
 import { parseProjectKey, sectionOf, type Parents, type SidebarLayout } from "./model";
 
 /** Visibility must match the fork's nested groups, host sections and pinned rows. */
@@ -24,5 +24,6 @@ export function relationshipWorkspaceVisible(workspace: string, input: {
   if (section === null) return !input.collapsed.has(input.ungroupedKeyOf(containing));
   if ([section, ...groupAncestors(input.groups, section)].some(id => input.collapsed.has(`g:${id}`))) return false;
   const hostId = parseProjectKey(containing)?.hostId;
-  return !input.groupByHost || !hostId || !input.collapsed.has(`h:${JSON.stringify([section, hostId])}`);
+  const group = input.groups.find(item => item.id === section);
+  return !groupsByHost(group, input.groupByHost) || !hostId || !input.collapsed.has(`h:${JSON.stringify([section, hostId])}`);
 }

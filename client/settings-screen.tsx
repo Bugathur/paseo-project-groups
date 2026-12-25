@@ -295,6 +295,12 @@ export function AppearanceSettings({ theme }: PluginSurfaceProps) {
             value={values.showRelations}
             onValueChange={(showRelations) => update({ showRelations })}
           />
+          <SettingsSwitch
+            label={t("settings.externalRelations")}
+            hint={t("settings.externalRelationsHint")}
+            value={values.showExternalRelations}
+            onValueChange={(showExternalRelations) => update({ showExternalRelations })}
+          />
         </SettingsCard>
       </SettingsSection>
 

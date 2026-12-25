@@ -7,6 +7,8 @@ export const groupSchema = z.object({
   name: z.string(),
   projects: z.array(z.string()).default([]),
   parentId: z.string().nullable().optional(),
+  /** Omitted groups follow the device's appearance setting. */
+  groupByHost: z.boolean().optional(),
 });
 
 export type ProjectGroup = z.infer<typeof groupSchema>;
@@ -80,6 +82,7 @@ export const appearanceDocument = defineSettings({
      * In the project view, lines between parent and child agents in other workspaces, the child
      * count and the family highlight. The "By relation" view does not depend on it.
      */
+    showExternalRelations: z.boolean().default(true),
     showRelations: z.boolean().default(true),
     /** Order of workspaces inside a project. Times sort newest first, like the app. */
     workspaceSort: z.enum(WORKSPACE_SORTS).default("name"),

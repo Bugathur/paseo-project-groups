@@ -1,4 +1,4 @@
-import type { RelationshipFamily } from "../relationship-model";
+export type RailFamily = { parent: { key: string }; children: readonly { key: string }[] };
 
 export type Anchor = { center: number; top: number; bottom: number };
 
@@ -142,7 +142,7 @@ export function sameLayout(left: RailLayout, right: RailLayout): boolean {
   return true;
 }
 
-export function buildRailLayout(families: readonly RelationshipFamily[], anchors: ReadonlyMap<string, Anchor>): RailLayout {
+export function buildRailLayout(families: readonly RailFamily[], anchors: ReadonlyMap<string, Anchor>): RailLayout {
   const candidates = families.flatMap(family => {
     const parent = anchors.get(family.parent.key);
     if (!parent) return [];
