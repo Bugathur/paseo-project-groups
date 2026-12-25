@@ -57,3 +57,13 @@ test('language follows the app locale unless explicitly overridden and updates o
   }
   act(() => tree.unmount());
 });
+
+test('automatic Russian locale describes waiting in the sidebar', () => {
+  const load = createLoader({ '@getpaseo/plugin/client': { useTranslation: () => ({ locale: 'ru-RU' }) } });
+  const { useT } = load('client/i18n.ts');
+  function Read() { return useT()('status.waiting'); }
+  let tree;
+  act(() => { tree = create(React.createElement(Read)); });
+  assert.equal(tree.toJSON(), 'Ожидает завершения работы');
+  act(() => tree.unmount());
+});

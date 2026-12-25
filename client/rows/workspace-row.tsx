@@ -1,4 +1,5 @@
 import { type PluginSidebarViewProps, type ProjectRef, type WorkspaceRef } from "@getpaseo/plugin/client";
+import { effectiveIndicator } from "../model";
 import { useWorkspace } from "../navigation-data";
 import { useCallback, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -47,8 +48,8 @@ export function WorkspaceRow({
   const chatTitle = useChatTitle(reference.key);
   const workspace = useWorkspace(reference, (item) => ({
     title: (look.workspaceTitle === "chat" ? chatTitle : look.workspaceTitle === "branch" ? item.branch : null) ?? item.title ?? item.name,
-    indicator: item.indicator,
-    indicatorLabel: item.indicatorLabel,
+    indicator: effectiveIndicator(item),
+    indicatorLabel: effectiveIndicator(item) === "waiting" ? t("status.waiting") : item.indicatorLabel,
     additions: item.diffStat?.additions ?? 0,
     deletions: item.diffStat?.deletions ?? 0,
     branch: item.branch,
@@ -58,7 +59,10 @@ export function WorkspaceRow({
     project: item.project,
     projectName: item.projectDisplayName,
   }));
-  const pathHover = useWorkspacePathHover(external?.label ? [external.label, workspace?.directory].filter(Boolean).join("\n") : workspace?.directory);
+  const waiting = workspace?.indicator === "waiting";
+  const pathHover = useWorkspacePathHover(external?.label || waiting
+    ? [external?.label, waiting && workspace?.indicatorLabel, workspace?.directory].filter(Boolean).join("\n")
+    : workspace?.directory);
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
   if (!workspace) return null;
   const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
@@ -94,7 +98,7 @@ export function WorkspaceRow({
         active ? styles.selected : (relation?.highlighted || external?.highlighted) && { backgroundColor: view.theme.colors.surface1 },
       ]}
     >
-      {look.showStatusDots ? <StatusDot color={color} running={workspace.indicator === "running"} /> : null}
+      {look.showStatusDots ? <StatusDot color={color} running={workspace.indicator === "running" || waiting} /> : null}
       <View style={{ flex: 1, minWidth: 0, paddingVertical: branch || labels.length ? 3 : 0 }}>
         <Text
           selectable={false}

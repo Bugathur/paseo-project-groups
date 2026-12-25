@@ -2,6 +2,7 @@ export const zhCN = {
   status: {
     needs_input: "需要输入",
     failed: "失败",
+    waiting: "正在等待工作完成",
     running: "运行中",
     attention: "待查看",
   },

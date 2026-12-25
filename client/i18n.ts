@@ -54,17 +54,27 @@ export function translator(language: Language): Translate {
 }
 
 /** The language chosen in the plugin settings, else a supported app language. */
-export function useLanguage(): Language {
+function useLocale() {
   const { locale } = useTranslation(messages);
   const appearance = useSettings(appearanceDocument);
   const choice = appearance.status === "ready" ? appearance.values.language : "auto";
-  if (choice !== "auto") return choice;
-  const appLanguage = locale.toLowerCase();
-  if (appLanguage.startsWith("zh")) return "zh-CN";
-  return appLanguage.startsWith("ko") ? "ko" : "en";
+  return choice === "auto" ? locale : choice;
+}
+
+function languageOf(locale: string): Language {
+  if (/^zh/i.test(locale)) return "zh-CN";
+  return /^ko/i.test(locale) ? "ko" : "en";
+}
+
+export function useLanguage(): Language {
+  return languageOf(useLocale());
 }
 
 export function useT(): Translate {
-  const language = useLanguage();
-  return useMemo(() => translator(language), [language]);
+  const locale = useLocale();
+  return useMemo<Translate>(() => {
+    const t = translator(languageOf(locale));
+    if (!/^ru\b/i.test(locale)) return t;
+    return (key, options) => key === "status.waiting" ? "Ожидает завершения работы" : t(key, options);
+  }, [locale]);
 }

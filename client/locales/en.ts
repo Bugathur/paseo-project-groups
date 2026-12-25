@@ -2,6 +2,7 @@ export const en = {
   status: {
     needs_input: "Needs input",
     failed: "Failed",
+    waiting: "Waiting for work to finish",
     running: "Working",
     attention: "Ready to review",
   },

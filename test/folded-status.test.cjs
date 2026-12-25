@@ -228,3 +228,10 @@ test("workspace title drops vertical flex and keeps status dot and running ring 
     }
   }
 });
+
+test('a waiting workspace gives a folded group a blue animated badge', () => {
+  const { badges, renderer } = groupHeader({ collapsed: true, showFoldedStatus: true, statuses: ['attention', 'waiting'] });
+  assert.equal(badges[0].props.accessibilityLabel, 'status.waiting');
+  assert.equal(renderer.root.findByType('RunningSpinner').props.color, '#3085ff');
+  act(() => renderer.unmount());
+});
