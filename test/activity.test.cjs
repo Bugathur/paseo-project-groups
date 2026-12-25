@@ -64,6 +64,55 @@ test('paged families, same directory, concurrent shells, restart and automatic c
   await check();
 });
 
+test('shared jobs reveal nested work from another process and clear on completion', async () => {
+  const session = (id, parentID) => ({ id, parentID, time: {}, location: { directory: '/shared' } });
+  const job = { kind: 'shell', sessionID: 'deep', status: 'running', time: { started: Date.now() } };
+  let jobs = [job], active = {}, shells = [];
+  const reader = sessionReader({
+    session: {
+      list: async () => ({ data: [session('root'), session('child', 'root'), session('deep', 'child')], cursor: {} }),
+      active: async () => active, inbox: { list: async () => [] },
+    },
+    shell: { list: async () => ({ data: shells }) },
+    runningJobs: async () => { if (!jobs) throw Error('unsupported'); return jobs; },
+  });
+  const states = async () => Array.from(summarize([idle, other], await reader.read(
+    new Set(['root', 'other']), new AbortController().signal,
+  )), a => `${a.id}:${a.state}`);
+  assert.deepEqual(await states(), ['a:waiting']);
+  active = { root: {} };
+  assert.deepEqual(await states(), ['a:running']);
+  active = {};
+  jobs = [{ ...job, status: 'completed' }, { ...job, time: { started: 1 } }, { ...job, sessionID: 'unknown' }];
+  assert.deepEqual(await states(), []);
+  jobs = [{ ...job, kind: 'subagent', sessionID: 'other' }];
+  assert.deepEqual(await states(), ['b:waiting']);
+  jobs = null;
+  shells = [{ ...job, metadata: { sessionID: 'child', callID: 'tool' } }];
+  assert.deepEqual(await states(), ['a:waiting']);
+});
+
+test('jobs resolve before a long history scan finishes and pagination resumes', async () => {
+  const pages = [];
+  const reader = sessionReader({
+    session: {
+      list: async ({ cursor = '1' }) => {
+        pages.push(cursor);
+        return { data: [], cursor: { next: cursor === '7' ? undefined : String(Number(cursor) + 1) } };
+      },
+      get: async ({ sessionID: id }) => ({ id, parentID: id === 'deep' ? 'child' : 'root', time: {}, location: { directory: '/old' } }),
+      active: async () => ({}), inbox: { list: async () => [] },
+    },
+    shell: { list: async () => ({ data: [] }) },
+    runningJobs: async () => [{ kind: 'subagent', status: 'running', sessionID: 'deep' }],
+  });
+  const read = () => reader.read(new Set(['root']), new AbortController().signal);
+  assert.ok((await read()).waiting.has('root'));
+  assert.deepEqual(pages, ['1', '2', '3', '4', '5']);
+  assert.ok((await read()).waiting.has('root'));
+  assert.deepEqual(pages.slice(5), ['1', '6', '7']);
+});
+
 test('host and workspace isolation; legacy running, simultaneous Codex turn and clearing', () => {
   const cache = new NavigationCache();
   const workspace = { hostId: 'h', id: 'w', ref: { key: 'w' }, indicator: 'running' };

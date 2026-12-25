@@ -6,8 +6,11 @@ type Session = { id: string; parentID?: string; location: { directory: string };
 type Shell = { status: string; time: { started: number }; metadata: { sessionID?: string; callID?: string; background?: boolean } };
 type Event = { type: string; location?: { directory: string }; data?: { sessionID?: string; info?: Shell } };
 type Options = { signal: AbortSignal };
+type Job = { kind: string; status: string; sessionID: string; time?: { started?: number } };
 export interface OpenCodeReader {
+  runningJobs?(options: Options): Promise<Job[]>;
   session: {
+    get?(input: { sessionID: string }, options: Options): Promise<Session>;
     active(options: Options): Promise<Record<string, unknown>>;
     list(input: { cursor?: string; limit: number }, options: Options): Promise<{ data: Session[]; cursor: { next?: string } }>;
     inbox: { list(input: { sessionID: string }, options: Options): Promise<unknown[]> };
@@ -25,7 +28,24 @@ export async function discover(): Promise<OpenCodeReader | undefined> {
   const [{ Service }, { OpenCode }] = await Promise.all([load("./service"), load(".")]);
   const endpoint = await Service.discover({ version: (version: string) => version.startsWith("2.") });
   if (!endpoint || !["localhost", "127.0.0.1", "[::1]"].includes(new URL(endpoint.url).hostname)) return;
-  return OpenCode.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) });
+  const headers = Service.headers(endpoint);
+  const client = OpenCode.make({ baseUrl: endpoint.url, headers });
+  // Paseo's bundled SDK predates experimental.job.list. Use the same local service
+  // and credentials; never follow redirects with the service's headers.
+  return {
+    session: client.session, shell: client.shell, event: client.event,
+    async runningJobs({ signal }) {
+      const response = await fetch(new URL("/api/experimental/job?status=running", endpoint.url).href, {
+        headers, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]) as RequestInit["signal"],
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return [];
+      }
+      const body = await response.json() as { data?: Job[] };
+      return Array.isArray(body?.data) ? body.data : [];
+    },
+  };
 }
 
 async function each<T>(items: T[], read: (item: T) => Promise<void>) {
@@ -40,35 +60,64 @@ async function each<T>(items: T[], read: (item: T) => Promise<void>) {
 const SHELL_WINDOW = 24 * 60 * 60_000;
 export type Activity = { active: Set<string>; waiting: Set<string>; expired: Map<string, number> };
 export function sessionReader(client: OpenCodeReader) {
-  let index = new Map<string, { parent?: string; directory: string }>();
+  const index = new Map<string, { parent?: string; directory: string }>();
+  let scan: { cursor: string; seen: Set<string> } | undefined;
   let refresh = 0, offset = 0, directoryOffset = 0;
   const pending = new Set<string>();
   const changed = new Set<string>();
   const live = new Set<string>();
   return {
     invalidate(event: Event) {
-      const id = event.data?.sessionID ?? event.data?.info?.metadata.sessionID;
+      const id = event.data?.sessionID ?? event.data?.info?.metadata?.sessionID;
       if (id) pending.add(id);
       if (event.location) changed.add(event.location.directory);
       if (event.type === "session.deleted" && id) index.delete(id);
     },
     async read(roots: Set<string>, signal: AbortSignal): Promise<Activity> {
       const options = { signal };
-      // A single paged index avoids a children request per historical leaf. Keep only links.
-      const full = Date.now() >= refresh;
-      const next = full ? new Map<string, { parent?: string; directory: string }>() : index;
-      let cursor: string | undefined;
-      do {
-        const page = await client.session.list({ limit: 100, cursor }, options);
-        for (const s of page.data) {
-          if (s.time.archived) next.delete(s.id);
-          else next.set(s.id, { parent: s.parentID, directory: s.location.directory });
+      const [sessions, jobs, recent] = await Promise.all([
+        client.session.active(options),
+        client.runningJobs?.(options).catch(() => []) ?? [],
+        client.session.list({ limit: 100 }, options),
+      ]);
+      const remember = (s: Session) => {
+        if (s.time.archived) index.delete(s.id);
+        else index.set(s.id, { parent: s.parentID, directory: s.location.directory });
+        scan?.seen.add(s.id);
+      };
+      // Scan history in batches so large installations don't exceed the snapshot timeout.
+      if (!scan && Date.now() >= refresh) scan = { cursor: recent.cursor.next ?? "", seen: new Set() };
+      recent.data.forEach(remember);
+      for (let i = 0; scan?.cursor && i < 4; i++) {
+        const page = await client.session.list({ limit: 100, cursor: scan.cursor }, options);
+        page.data.forEach(remember);
+        scan.cursor = page.cursor.next ?? "";
+      }
+      if (scan && !scan.cursor) {
+        for (const id of index.keys()) if (!scan.seen.has(id)) index.delete(id);
+        scan = undefined;
+        refresh = Date.now() + 300_000;
+      }
+      // Resolve active families immediately even when their ancestors are on older pages.
+      const running = new Set(Object.keys(sessions));
+      for (const job of jobs) if (job?.status === "running" && job.sessionID) running.add(job.sessionID);
+      const get = client.session.get?.bind(client.session);
+      if (get) await each([...running], async id => {
+        const seen = new Set<string>();
+        while (!roots.has(id) && !seen.has(id)) {
+          seen.add(id);
+          if (!index.has(id)) {
+            const session = await get({ sessionID: id }, options).catch(() => undefined);
+            if (!session) break;
+            remember(session);
+          }
+          const parent = index.get(id)?.parent;
+          if (!parent) break;
+          id = parent;
         }
-        cursor = page.cursor.next;
-      } while (full && cursor);
-      index = next;
-      if (full) refresh = Date.now() + 300_000;
+      });
       const owners = new Map<string, string>();
+      for (const root of roots) owners.set(root, root);
       const directories = new Set<string>();
       for (const [id, info] of index) {
         let root: string | undefined = id;
@@ -82,9 +131,17 @@ export function sessionReader(client: OpenCodeReader) {
         directories.add(info.directory);
       }
       const active = new Set<string>(), waiting = new Set<string>(), expired = new Map<string, number>();
-      for (const id of Object.keys(await client.session.active(options))) {
+      // Unlike live shells, persisted jobs can belong to another OpenCode process.
+      for (const id of Object.keys(sessions)) {
         const root = owners.get(id);
         if (root) (id === root ? active : waiting).add(root);
+      }
+      for (const job of jobs) {
+        if (job?.status !== "running") continue;
+        const root = owners.get(job.sessionID);
+        if (!root) continue;
+        if (job.kind === "shell" && Date.now() - (job.time?.started ?? 0) >= SHELL_WINDOW) continue;
+        waiting.add(root);
       }
       // A cold location can take seconds to open. Limit cold reads per cycle;
       // always revisit known processes and locations named by events.

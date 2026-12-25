@@ -55,7 +55,7 @@ export function observe(daemon: DaemonConnection, publish: (snapshot: Snapshot) 
       try {
         for await (const event of client.event.subscribe({ signal })) {
           if (signal.aborted) return;
-          if (/^(shell\.(created|exited|deleted)|session\.(execution\.|inbox\.|created|deleted)|server\.connected)/.test(event.type)) {
+          if (/^(experimental\.job\.updated|shell\.(created|exited|deleted)|session\.(execution\.|inbox\.|created|deleted)|server\.connected)/.test(event.type)) {
             reader?.invalidate(event);
             schedule();
           }
