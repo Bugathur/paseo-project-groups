@@ -22,6 +22,9 @@ import { useDecorations } from "./decor";
 import { useChatTitle } from "./chat-title";
 
 export interface RelationshipActions {
+  externalRows?: ReadonlyMap<string, import("./external-relations").ExternalRow>;
+  hoveredWorkspace?: string | null;
+  hoverWorkspace?(key: string | null): void;
   view: PluginSidebarViewProps;
   model: AgentRelationships;
   highlighted: ReadonlySet<string>;
@@ -418,6 +421,20 @@ export function RelationshipWorkspace({
   const { model, view } = sidebar;
   const agents = model.byWorkspace.get(reference.key) ?? [];
   const related = agents.filter((agent) => model.parents.has(agent.key) || model.children.has(agent.key));
+  const external = sidebar.externalRows?.get(reference.key);
+  const keys = related.map(item => item.key);
+  if (external) keys.push(external.key);
+  const link = external && {
+    label: [...external.labels].slice(0, 3).join(" · ").slice(0, 160),
+    highlighted: sidebar.hoveredWorkspace === reference.key || external.neighbors.has(sidebar.hoveredWorkspace ?? ""),
+    hover: (on: boolean) => sidebar.hoverWorkspace?.(on ? reference.key : null),
+  };
+  if (!related.length && external) {
+    return <RelationAnchor agentKeys={keys} rowIndex={rowIndex} sidebar={sidebar}>
+      <WorkspaceRow reference={reference} indent={indent} view={view} onMenu={onMenu} external={link}
+        onCreateWorkspace={onCreateWorkspace} projectPrefix={projectPrefix} />
+    </RelationAnchor>;
+  }
   if (!related.length) {
     return <WorkspaceRow reference={reference} indent={indent} view={view} onMenu={onMenu} onCreateWorkspace={onCreateWorkspace} projectPrefix={projectPrefix} />;
   }
@@ -429,7 +446,7 @@ export function RelationshipWorkspace({
   const highlighted = sidebar.highlighted.has(agent.key);
 
   return (
-    <RelationAnchor agentKeys={related.map(item => item.key)} rowIndex={rowIndex} sidebar={sidebar}>
+    <RelationAnchor agentKeys={keys} rowIndex={rowIndex} sidebar={sidebar}>
       <WorkspaceRow
         reference={reference}
         projectPrefix={projectPrefix}
@@ -437,6 +454,7 @@ export function RelationshipWorkspace({
         indent={indent}
         view={view}
         onMenu={onMenu}
+        external={link}
         relation={{
           key: agent.key,
           highlighted,

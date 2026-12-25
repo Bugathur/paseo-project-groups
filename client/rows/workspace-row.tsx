@@ -20,6 +20,7 @@ export function WorkspaceRow({
   view,
   onMenu,
   relation,
+  external,
   projectPrefix,
   onCreateWorkspace,
 }: {
@@ -27,6 +28,7 @@ export function WorkspaceRow({
   indent: number;
   view: PluginSidebarViewProps;
   onMenu: (reference: WorkspaceRef) => void;
+  external?: { label: string; highlighted: boolean; hover(on: boolean): void };
   relation?: {
     key: string;
     highlighted: boolean;
@@ -56,7 +58,7 @@ export function WorkspaceRow({
     project: item.project,
     projectName: item.projectDisplayName,
   }));
-  const pathHover = useWorkspacePathHover(workspace?.directory);
+  const pathHover = useWorkspacePathHover(external?.label ? [external.label, workspace?.directory].filter(Boolean).join("\n") : workspace?.directory);
   const open = useCallback(() => view.navigation.openWorkspace(reference), [view.navigation, reference]);
   if (!workspace) return null;
   const branch = look.showBranch && workspace.branch && workspace.branch !== workspace.title ? workspace.branch : null;
@@ -85,11 +87,11 @@ export function WorkspaceRow({
           : t("workspace.open", { name: workspace.title })
       }
       onPress={relation?.open ?? open}
-      onHoverIn={() => { hover.onHoverIn(); pathHover.onHoverIn(); relation?.onHover(true); }}
-      onHoverOut={() => { hover.onHoverOut(); pathHover.onHoverOut(); relation?.onHover(false); }}
+      onHoverIn={() => { hover.onHoverIn(); pathHover.onHoverIn(); relation?.onHover(true); external?.hover(true); }}
+      onHoverOut={() => { hover.onHoverOut(); pathHover.onHoverOut(); relation?.onHover(false); external?.hover(false); }}
       style={[
         styles.row, styles.rounded, { paddingLeft: indent },
-        active ? styles.selected : relation?.highlighted && { backgroundColor: view.theme.colors.surface1 },
+        active ? styles.selected : (relation?.highlighted || external?.highlighted) && { backgroundColor: view.theme.colors.surface1 },
       ]}
     >
       {look.showStatusDots ? <StatusDot color={color} running={workspace.indicator === "running"} /> : null}

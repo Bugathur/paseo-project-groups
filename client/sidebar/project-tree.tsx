@@ -16,7 +16,7 @@ import {
   useRowStyles,
 } from "../rows";
 import { RelationshipWorkspace, type RelationshipActions } from "../relationships";
-import { groupAncestors, groupParent } from "../group-tree";
+import { groupAncestors, groupParent, groupsByHost } from "../group-tree";
 import type { useGroupProjectCreation } from "../group-project-creation";
 import type { DialogSetter } from "./types";
 
@@ -33,6 +33,7 @@ interface Props {
   withSubProjects(keys: readonly string[]): string[];
   toggle(key: string): void;
   toggleGroup(id: string): void;
+  onHostGrouping(id: string, value: boolean): void;
   toggleProject(key: string): void;
   renamingId: string | null;
   setRenamingId(id: string): void;
@@ -50,7 +51,7 @@ interface Props {
   draggingProject: boolean;
 }
 export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, draggingKey,
-  multiHost, hostIds, hostLabel, withSubProjects, toggle, toggleGroup, toggleProject,
+  multiHost, hostIds, hostLabel, withSubProjects, toggle, toggleGroup, toggleProject, onHostGrouping,
   renamingId, setRenamingId, rename, cancelRename, requestDelete, projectCreation,
   openProjectMenu, openWorkspaceMenu, openProjectWorkspace, sidebar, setDialog, pinned,
   ungroupedSections, draggingProject }: Props) {
@@ -66,7 +67,7 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
       <WorkspaceRow key={reference.key} reference={reference} indent={indent} view={view} onMenu={openWorkspaceMenu} onCreateWorkspace={openProjectWorkspace} projectPrefix={projectPrefix} />
     );
 
-  const projectBlock = (reference: ProjectRef, groupId: string | null, nested = false): ReactNode => {
+  const projectBlock = (reference: ProjectRef, groupId: string | null, showHost = false, nested = false): ReactNode => {
     const children = nested
       ? []
       : refsOf(layout.children.get(reference.key) ?? []);
@@ -86,9 +87,9 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
         onRemove={(reference) => setDialog({ kind: "remove-project", reference })}
         renderWorkspace={renderWorkspace}
         // Inside a host's own Ungrouped section the header already names the host.
-        hostLabel={multiHost && look.showHostTags && !look.groupByHost && groupId !== null ? hostLabel(reference.hostId) : null}
+        hostLabel={multiHost && look.showHostTags && showHost ? hostLabel(reference.hostId) : null}
       >
-        {children.map((child) => projectBlock(child, groupId, true))}
+        {children.map((child) => projectBlock(child, groupId, showHost, true))}
       </ProjectBlock>
     );
   };
@@ -101,6 +102,7 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
     const members = refsOf(layout.groups.get(group.id) ?? []);
     const children = groups.filter(child => groupParent(groups, child.id) === group.id);
     const folded = collapsed.has(`g:${group.id}`);
+    const grouped = groupsByHost(group, look.groupByHost);
     return <View key={group.id} style={{ marginLeft: depth ? 10 : 0 }}>
       {index > 0 || (!depth && pinned.length) ? <View style={{ height: look.groupGap }} /> : null}
       <GroupHeader group={{ ...group, parentId: groupParent(groups, group.id) }}
@@ -108,13 +110,14 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
         count={groupProjectKeys(group.id).length} collapsed={folded}
         renaming={renamingId === group.id} dragging={draggingKey === group.id} view={view}
         onToggle={toggleGroup} onStartRename={setRenamingId} onRename={rename}
+        grouped={grouped} onHostGrouping={onHostGrouping}
         onCancelRename={cancelRename} onDelete={requestDelete}
         onAddProject={WEB ? selected => projectCreation.start(selected.id) : undefined}
         addingProject={projectCreation.busy}
         onMenu={(selected) => setDialog({ kind: "group-menu", group: selected })} />
       {folded ? null : <>
         {children.map((child, position) => renderGroup(child, depth + 1, position))}
-        {look.groupByHost ? hostIds.map(id => {
+        {grouped ? hostIds.map(id => {
           const projects = members.filter(project => project.hostId === id);
           if (!projects.length) return null;
           const key = `h:${JSON.stringify([group.id, id])}`;
@@ -123,7 +126,7 @@ export function SidebarProjectTree({ view, groups, layout, refsOf, collapsed, dr
             projects={withSubProjects(projects.map(project => project.key))} collapsed={closed} view={view} onToggle={() => toggle(key)}>
             {projects.map(project => projectBlock(project, group.id))}
           </HostSection>;
-        }) : members.map(project => projectBlock(project, group.id))}
+        }) : members.map(project => projectBlock(project, group.id, true))}
         {!members.length && !children.length ? <EmptyGroupRow groupId={group.id} view={view} /> : null}
       </>}
     </View>;

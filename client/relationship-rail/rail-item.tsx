@@ -18,6 +18,7 @@ export function RailItem({
   elbowEndX: number;
   theme: PluginSidebarViewProps["theme"];
 }) {
+  const external = rail.parentKey.startsWith("external:");
   const x = RAIL_BASE_X + rail.lane * LANE_STEP;
   const armEnd = elbowEndX - 1;
   const baseHex = familyColor(rail.parentKey);
@@ -115,7 +116,7 @@ export function RailItem({
             top: trunkTop,
             height: trunkHeight,
             width: stroke,
-            backgroundColor: lineColor,
+            ...(external ? { borderStyle: "dashed", borderLeftWidth: stroke, borderColor: lineColor } : { backgroundColor: lineColor }),
           }}
         />
       ) : null}
@@ -157,6 +158,7 @@ export function RailItem({
                 borderRightWidth: 0,
                 borderBottomWidth: 0,
                 borderTopLeftRadius: radius,
+                ...(external ? { borderStyle: "dashed" as const } : {}),
                 borderColor: lineColor,
               }}
             />
@@ -178,6 +180,7 @@ export function RailItem({
                 borderRightWidth: 0,
                 borderTopWidth: 0,
                 borderBottomLeftRadius: radius,
+                ...(external ? { borderStyle: "dashed" as const } : {}),
                 borderColor: lineColor,
               }}
             />
@@ -194,7 +197,7 @@ export function RailItem({
               top: arm.y - stroke / 2,
               width: Math.max(0, stopX - startX),
               height: stroke,
-              backgroundColor: lineColor,
+              ...(external ? { borderStyle: "dashed", borderTopWidth: stroke, borderColor: lineColor } : { backgroundColor: lineColor }),
             }}
           />
         );

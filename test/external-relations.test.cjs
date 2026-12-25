@@ -1,0 +1,82 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createLoader } = require('./helpers/plugin.cjs');
+const address = (hostId, agentId = 'chat') => ({ hostId, agentId });
+const edge = (id, from, to) => ({ id, source: address(from), target: address(to) });
+const source = { pluginId: 'demo', sourceId: 'one' };
+const loadIn = globalThis => createLoader({}, { globalThis });
+const publisher = scope => loadIn(scope)('client/relation-registry.ts').registerRelationSource;
+const consumer = scope => loadIn(scope)('client/external-relations.ts').createRelationStore();
+
+test('documentation adapter stays executable and identical to the tested publisher', () => {
+  assert.ok(fs.readFileSync('RELATION_EXTENSIONS.md', 'utf8').includes(fs.readFileSync('client/relation-registry.ts', 'utf8')));
+});
+for (const first of ['publisher', 'consumer']) test(`${first} first, replacement, independent sources and reload`, () => {
+  const scope = {};
+  let store = first === 'consumer' ? consumer(scope) : null;
+  const register = publisher(scope);
+  const old = register(source);
+  const a = edge('1', 'A', 'B'), b = edge('2', 'B', 'C');
+  old.replace([a]);
+  store ??= consumer(scope);
+  assert.equal(store.read().length, 1);
+  let calls = 0;
+  const stop = store.subscribe(() => calls++);
+  old.replace([a, b]);
+  old.replace([b, a, a, null, {}, { get id() { throw Error(); } }]);
+  assert.equal(calls, 1);
+  a.source.hostId = 'mutated';
+  assert.equal(store.read()[0].source.hostId, 'A');
+  const second = register({ ...source, sourceId: 'two' });
+  const other = register({ ...source, pluginId: 'other' });
+  second.replace([b]); other.replace([b]);
+  assert.equal(store.read().length, 4);
+  second.replace([]);
+  const fresh = publisher(scope)(source);
+  fresh.replace([b]);
+  const version = store.snapshot();
+  old.dispose(); old.replace([a]);
+  assert.equal(store.snapshot(), version);
+  assert.equal(store.read().length, 2);
+  store.dispose(); stop();
+  const registry = scope[Symbol.for('paseo.project-groups.relations.v1')];
+  assert.equal(registry.listeners.size, 0);
+  const reloaded = consumer(scope);
+  assert.equal(reloaded.read().length, 2);
+  other.dispose(); second.dispose(); fresh.dispose(); fresh.dispose();
+  assert.equal(reloaded.read().length, 0);
+  assert.equal(registry.sources.size, 0);
+});
+
+test('workspace projection resolves hidden tabs, cycles, branches, multiple parents and reconnect without altering native trees', () => {
+  const load = createLoader();
+  const { agentRelationships, relationshipRows } = load('client/relationship-model.ts');
+  const { externalRails } = load('client/external-relations.ts');
+  const ref = (hostId, id = 'chat') => ({ hostId, id, key: JSON.stringify([hostId, id]) });
+  const tab = ref('A', 'tab');
+  const hosts = ['A','B','C','D'];
+  const groups = hosts.map(h => ({ key: 'w:' + ref(h, 'same').key, items: [ref(h)] }));
+  groups[0].items.push(tab);
+  groups.push({ key: 'a:' + ref('A').key, items: [tab, ref('D')] });
+  const model = agentRelationships(groups);
+  const before = JSON.stringify(relationshipRows(model));
+  const edges = [ { ...edge('1','A','B'), source: address('A','tab'), label: 'Next' },
+    edge('2','B','C'), edge('3','C','A'), edge('4','B','D'), edge('5','D','C'),
+    edge('6','B','A'), edge('7','D','A'), edge('8','A','A'), edge('9','A','missing') ];
+  const resolve = (online, data = groups) => externalRails(model, data, edges, new Set(online));
+  assert.equal(resolve(hosts, []).rows.size, 0);
+  assert.equal(resolve(['A','C','D']).rows.size, 3);
+  const graph = resolve(hosts);
+  assert.equal(graph.rows.size, 4);
+  assert.equal(graph.families.flatMap(f => f.children).length, 5);
+  assert.equal(graph.rows.get(ref('A','same').key).labels.has('Next'), true);
+  assert.equal(graph.rows.get(ref('B','same').key).neighbors.size, 3);
+  assert.equal(model.children.get(ref('A').key).length, 1);
+  assert.equal(JSON.stringify(relationshipRows(model)), before);
+  const anchors = new Map([...graph.byKey.keys()].map((key,i) => [key, { center: i * 40 }]));
+  const { buildRailLayout } = load('client/relationship-rail/geometry.ts');
+  assert.equal(buildRailLayout(graph.families, anchors).rails.length, 4);
+  anchors.delete(graph.rows.get(ref('B','same').key).key);
+  assert.equal(buildRailLayout(graph.families, anchors).rails.length, 2);
+});

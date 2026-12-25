@@ -1,5 +1,20 @@
 import type { ProjectGroup } from "../shared/settings";
 
+export function groupsByHost(group: ProjectGroup | undefined, defaultValue: boolean): boolean {
+  return group?.groupByHost ?? defaultValue;
+}
+
+export function setHostGrouping(groups: readonly ProjectGroup[], id: string, value: boolean | undefined): ProjectGroup[] | null {
+  const index = groups.findIndex(group => group.id === id);
+  if (index < 0 || groups[index].groupByHost === value) return null;
+  const next = [...groups];
+  const group = { ...groups[index] };
+  if (value === undefined) delete group.groupByHost;
+  else group.groupByHost = value;
+  next[index] = group;
+  return next;
+}
+
 /** Invalid or cyclic ancestry is rendered at the root, never hidden. */
 export function groupParent(groups: readonly ProjectGroup[], id: string): string | null {
   const byId = new Map(groups.map(group => [group.id, group]));

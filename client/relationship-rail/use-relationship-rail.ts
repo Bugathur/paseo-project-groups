@@ -1,7 +1,7 @@
 import type { AgentRef } from "@getpaseo/plugin/client";
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Platform, View, type ScrollView } from "react-native";
-import type { RelationshipFamily } from "../relationship-model";
+import type { RailFamily } from "./geometry";
 import {
   type MeasurableNode,
   readSyncRect,
@@ -61,7 +61,7 @@ function minimalScrollTarget(point: Anchor, scrollY: number, viewportHeight: num
 }
 
 export function useRelationshipRail(
-  families: readonly RelationshipFamily[],
+  families: readonly RailFamily[],
   content: RefObject<View | null>,
   scroll: RefObject<ScrollView | null>,
   options?: { layoutKey?: string; hasVisibleFamily?: boolean },
@@ -77,7 +77,7 @@ export function useRelationshipRail(
   const mounted = useRef(true);
   const scrollYRef = useRef(0);
   const viewportHeightRef = useRef(0);
-  const familiesRef = useRef<readonly RelationshipFamily[]>(families);
+  const familiesRef = useRef<readonly RailFamily[]>(families);
   familiesRef.current = families;
   const trackedKeysRef = useRef<Set<string>>(new Set());
   const hidden = useRef(false);

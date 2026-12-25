@@ -101,6 +101,7 @@ function sameGroups(a: readonly ProjectGroup[], b: readonly ProjectGroup[]): boo
       group.id === other.id &&
       group.name === other.name &&
       group.parentId === other.parentId &&
+      group.groupByHost === other.groupByHost &&
       group.projects.length === other.projects.length &&
       group.projects.every((key, position) => other.projects[position] === key)
     );

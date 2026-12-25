@@ -63,6 +63,11 @@ test('visibility accounts for nested groups, host folds, subprojects and pinned 
     input.collapsed = new Set([fold]); assert.equal(visible(workspace.key, input), false, fold);
     input.pinned.add(workspace.key); assert.equal(visible(workspace.key, input), true, 'pinned overrides ' + fold); input.pinned.clear();
   }
+  input.collapsed = new Set(['h:["nested","remote"]']);
+  groups[1].groupByHost = false;
+  assert.equal(visible(workspace.key, input), true, 'flat group ignores saved host folds');
+  groups[1].groupByHost = true;
+  assert.equal(visible(workspace.key, { ...input, groupByHost: false }), false, 'local grouping honors host folds');
 });
 
 test('rail gutter is measured synchronously, retained while hidden and restored on remount', async () => {

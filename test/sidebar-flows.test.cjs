@@ -7,6 +7,25 @@ const ref = (kind, id) => ({ kind, hostId: 'host', id, key: JSON.stringify(['hos
 const text = node => typeof node === 'string' ? node : (node?.children ?? []).map(text).join(' ');
 const project = ref('project', 'p'), workspace = ref('workspace', 'w');
 
+test('host grouping toggles independently, remembers folded hosts and resets to the device default', async t => {
+  const groups = [{ id: 'a', name: 'First', projects: [], groupByHost: true },
+    { id: 'b', name: 'Second', parentId: 'a', projects: [project.key] }];
+  const h = await sidebar(t, { groups });
+  await h.press('Second: flat list (default). Group by host.');
+  assert.equal(h.config().groups.groups[1].groupByHost, true);
+  await h.press('Host');
+  assert.doesNotMatch(text(h.renderer.toJSON()), /Workspace/);
+  await h.press('Second: grouped by host (override). Switch to a flat list.');
+  assert.match(text(h.renderer.toJSON()), /Workspace/);
+  assert.equal(h.config().groups.groups[1].groupByHost, false);
+  await h.press('Second: flat list (override). Group by host.');
+  assert.doesNotMatch(text(h.renderer.toJSON()), /Workspace/);
+  await h.press('Actions for Second');
+  await h.press('Use default host grouping');
+  assert.deepEqual(h.config().groups.groups, groups);
+  assert.match(text(h.renderer.toJSON()), /Workspace/);
+});
+
 async function sidebar(t, { groups = [], parents = {}, status = 'ready', projectIds } = {}) {
   let config = { groups: { groups, parents }, decorations: { groups: {}, projects: {}, workspaces: {} } };
   let collapsed = [], configRevision = 0, layoutRevision = 0, currentStatus = status, renderer;

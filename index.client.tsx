@@ -9,6 +9,7 @@ import { addProjectFlow } from "./client/add-project-flow";
 import { registerProjectActions } from "./client/project-actions";
 import { NavigationCache } from "./client/navigation-cache";
 import { NavigationData } from "./client/navigation-data";
+import { createRelationStore, RelationStoreContext } from "./client/external-relations";
 import { createMenuStore } from "./client/menu-registry";
 import { MenuStoreContext } from "./client/dialogs/external-menu-items";
 
@@ -16,6 +17,7 @@ const APPEARANCE_SETTINGS_ID = "appearance";
 
 export default function contribute(client: PluginClientContext) {
   const navigationCache = new NavigationCache();
+  const relationStore = createRelationStore();
   const menuStore = createMenuStore();
   const actions: ViewActions = {
     openAppearanceSettings: () => client.openSettings(APPEARANCE_SETTINGS_ID),
@@ -26,7 +28,9 @@ export default function contribute(client: PluginClientContext) {
     return (
       <ViewActionsContext.Provider value={actions}>
         <MenuStoreContext.Provider value={menuStore}>
-          <NavigationData cache={navigationCache}><GroupsView {...props} /></NavigationData>
+          <RelationStoreContext.Provider value={relationStore}>
+            <NavigationData cache={navigationCache}><GroupsView {...props} /></NavigationData>
+          </RelationStoreContext.Provider>
         </MenuStoreContext.Provider>
       </ViewActionsContext.Provider>
     );
@@ -34,6 +38,7 @@ export default function contribute(client: PluginClientContext) {
 
   const cleanups = [
     menuStore.dispose,
+    relationStore.dispose,
     () => navigationCache.clear(),
     () => addProjectFlow.dispose(),
     registerProjectActions(client),

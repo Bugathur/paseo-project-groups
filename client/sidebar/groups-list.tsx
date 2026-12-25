@@ -33,11 +33,12 @@ import {
 } from "../model";
 import { useOptimisticSettings, type SettingsTransform } from "../save";
 import { useSyncedConfiguration } from "../sync-settings";
+import { externalRails, useExternalRelations } from "../external-relations";
 import { activeFamily, agentRelationships, relationshipFamilies } from "../relationship-model";
 import { RelationshipRail, useRelationshipRail } from "../relationship-rail";
 import { relationshipWorkspaceVisible } from "../relationship-visibility";
 import { RelationshipsList, type RelationshipActions } from "../relationships";
-import { groupAncestors, moveGroupInto } from "../group-tree";
+import { groupAncestors, groupsByHost, moveGroupInto, setHostGrouping } from "../group-tree";
 import { useWorkspaceTooltip } from "../workspace-tooltip";
 import { useGroupProjectCreation } from "../group-project-creation";
 import { useRevealActiveWorkspace } from "../reveal-active-workspace";
@@ -248,7 +249,8 @@ export function GroupsList(view: PluginSidebarViewProps) {
   const foldKeys = useMemo(
     () => [
       ...groups.map((group) => `g:${group.id}`),
-      ...(look.groupByHost ? groups.flatMap(group => hostIds.map(id => `h:${JSON.stringify([group.id, id])}`)) : []),
+      ...groups.filter(group => groupsByHost(group, look.groupByHost))
+        .flatMap(group => hostIds.map(id => `h:${JSON.stringify([group.id, id])}`)),
       ...ungroupedSections.map((section) => section.foldKey),
       ...order.map((key) => `p:${key}`),
     ],
@@ -265,11 +267,12 @@ export function GroupsList(view: PluginSidebarViewProps) {
   const reveal = useCallback(
     (keys: readonly string[]) => {
       void saveLayout(({ collapsed }) => {
-        const next = collapsed.filter(item => !keys.includes(item));
+        // A flat group may still have saved host folds for the next grouped view.
+        const next = collapsed.filter(item => !keys.includes(item) || (item.startsWith("h:") && !foldKeys.includes(item)));
         return next.length < collapsed.length ? { collapsed: next } : null;
       });
     },
-    [saveLayout],
+    [saveLayout, foldKeys],
   );
 
   const projectCreation = useGroupProjectCreation({
@@ -339,9 +342,18 @@ export function GroupsList(view: PluginSidebarViewProps) {
   const scrollRef = useRef<NativeScrollView>(null);
   const drag = useDragController(viewportRef, scrollRef, onDrop);
   useEffect(() => { if (drag.subject) hideTooltip(); }, [drag.subject, hideTooltip]);
+  const edges = useExternalRelations(!byRelation && look.showRelations && look.showExternalRelations);
+  const [hoveredWorkspace, setHoveredWorkspace] = useState<string | null>(null);
+  const external = useMemo(() => {
+    const online = new Set(hosts.filter(host => host.status === "online").map(host => host.serverId));
+    return externalRails(relationships, agentGroups, edges, online);
+  }, [relationships, agentGroups, edges, hosts]);
+  const hoveredRow = hoveredWorkspace ? external.rows.get(hoveredWorkspace) : undefined;
+  const activeRail = hoveredRow && external.families.find(item =>
+    item.parent === hoveredRow || item.children.includes(hoveredRow));
   const railFamilies = useMemo(
-    () => (byRelation || !look.showRelations ? [] : families),
-    [byRelation, families, look.showRelations],
+    () => (byRelation || !look.showRelations ? [] : external.families.length ? [...families, ...external.families] : families),
+    [byRelation, families, look.showRelations, external],
   );
   const pinnedKeys = useMemo(() => new Set(pinned.map(workspace => workspace.key)), [pinned]);
   const visibility = useMemo(() => ({
@@ -350,11 +362,11 @@ export function GroupsList(view: PluginSidebarViewProps) {
   }), [pinnedKeys, workspaceProjects, collapsed, layout, parents, groups, look.groupByHost, ungroupedKeyOf]);
   const hasVisibleFamily = useMemo(() => {
     const visible = (key: string) => {
-      const workspace = relationships.workspaces.get(key);
+      const workspace = external.byKey.get(key) ?? relationships.workspaces.get(key);
       return !!workspace && relationshipWorkspaceVisible(workspace, visibility);
     };
     return railFamilies.some(family => visible(family.parent.key) && family.children.some(child => visible(child.key)));
-  }, [railFamilies, relationships, visibility]);
+  }, [railFamilies, relationships, visibility, external]);
   const railLayoutKey = JSON.stringify([groups, parents, order, collapsedList, [...pinnedKeys], look]);
   const {
     register,
@@ -378,6 +390,7 @@ export function GroupsList(view: PluginSidebarViewProps) {
     if (next === byRelation) return;
     setByRelation(next);
     setHoveredAgent(null);
+    setHoveredWorkspace(null);
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
@@ -480,6 +493,7 @@ export function GroupsList(view: PluginSidebarViewProps) {
     model: relationships,
     highlighted,
     open: openAgent,
+    externalRows: external.rows, hoveredWorkspace, hoverWorkspace: setHoveredWorkspace,
     hover: setHoveredAgent,
     register,
     refresh,
@@ -530,11 +544,12 @@ export function GroupsList(view: PluginSidebarViewProps) {
                       draggingKey={draggingKey} multiHost={multiHost} hostIds={hostIds} hostLabel={hostLabel}
                       withSubProjects={withSubProjects} toggle={toggle} toggleGroup={toggleGroup} toggleProject={toggleProject}
                       renamingId={renamingId} setRenamingId={setRenamingId} rename={rename} cancelRename={cancelRename}
+                      onHostGrouping={(id, value) => void saveGroups(current => setHostGrouping(current, id, value))}
                       requestDelete={requestDelete} projectCreation={projectCreation} openProjectMenu={openProjectMenu}
                       openWorkspaceMenu={openWorkspaceMenu} openProjectWorkspace={openProjectWorkspace}
                       sidebar={sidebar} setDialog={setDialog} pinned={pinned} ungroupedSections={ungroupedSections}
                       draggingProject={drag.subject?.kind === 'project'} />}
-                <RelationshipRail rails={rails} laneCount={laneCount} activeParentKey={family?.parent.key ?? null} theme={view.theme} />
+                <RelationshipRail rails={rails} laneCount={laneCount} activeParentKey={activeRail?.parent.key ?? family?.parent.key ?? null} theme={view.theme} />
               </View>
               {drag.hit ? <DropIndicator hit={drag.hit} theme={view.theme} /> : null}
             </ScrollView>

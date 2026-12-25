@@ -20,7 +20,7 @@ import {
 } from "../model";
 import { TextButton } from "../rows";
 import { type SettingsTransform } from "../save";
-import { groupAncestors, groupPath, moveGroupInto } from "../group-tree";
+import { groupAncestors, groupPath, moveGroupInto, setHostGrouping } from "../group-tree";
 import { navigateTo } from "../navigation";
 import type { Dialog, DialogSetter, SaveConfiguration, SavePlacement } from "./types";
 import { withoutDecorations } from "./decorations";
@@ -180,6 +180,12 @@ export function SidebarDialogs({ view, dialog, setDialog, closeDialog, groups, p
       <Modal.Content contentContainerStyle={{ padding: 8 }}>
         <TextButton icon="FolderPlus" label={t("group.newChild")} view={view}
           onPress={() => { const id = dialog.group.id; closeDialog(); createGroup(id); }} />
+        {groups.find(group => group.id === dialog.group.id)?.groupByHost !== undefined ? (
+          <TextButton icon="RotateCcw" label={t("group.hostReset")} view={view} onPress={() => {
+            closeDialog();
+            void saveGroups(current => setHostGrouping(current, dialog.group.id, undefined));
+          }} />
+        ) : null}
         {[null, ...groups.map(group => group.id)].map(parentId => {
           const next = moveGroupInto(groups, dialog.group.id, parentId);
           if (!next) return null;
