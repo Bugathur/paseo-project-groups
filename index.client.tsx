@@ -1,3 +1,4 @@
+import { registerActivity } from "./client/activity";
 import type { PluginClientContext, PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { ViewActionsContext, type ViewActions } from "./client/look";
 import { messages } from "./client/messages";
@@ -43,6 +44,7 @@ export default function contribute(client: PluginClientContext) {
     () => addProjectFlow.dispose(),
     registerProjectActions(client),
     registerSyncInstallation(client),
+    registerActivity(client, navigationCache),
     client.addSettingsScreen({
       id: APPEARANCE_SETTINGS_ID,
       title: messages.message("plugin.settingsTitle"),

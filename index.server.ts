@@ -1,3 +1,4 @@
+import { registerActivity } from "./server/agent-activity";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { createProjectActions } from "./server/remove-project";
 import { createProjectIconReader } from "./server/project-icon";
@@ -25,5 +26,6 @@ export default function contribute(server: PluginServerContext) {
   const workspaces = createWorkspaceActions(daemon);
   server.handle(labelCatalogRpc, workspaces.labels);
   server.handle(markWorkspaceRpc, workspaces.mark);
-  return daemon.close;
+  const stop = registerActivity(server, daemon);
+  return () => { stop(); return daemon.close(); };
 }

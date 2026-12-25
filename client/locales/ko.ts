@@ -2,6 +2,7 @@ export const ko = {
   status: {
     needs_input: "입력 필요",
     failed: "실패",
+    waiting: "작업 완료 대기 중",
     running: "실행 중",
     attention: "검토 대기",
   },

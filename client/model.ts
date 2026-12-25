@@ -1,8 +1,11 @@
 import type { WorkspaceIndicator } from "@getpaseo/plugin";
 import type { ProjectGroup } from "../shared/settings";
 
-/** Paseo's order for a folded project's status: the first one present wins. */
-const URGENCY: readonly WorkspaceIndicator[] = ["needs_input", "failed", "running", "attention", "done"];
+export type Indicator = WorkspaceIndicator | "waiting";
+export function effectiveIndicator(item: { indicator: WorkspaceIndicator; effectiveIndicator?: Indicator }): Indicator {
+  return item.effectiveIndicator ?? item.indicator;
+}
+const URGENCY: readonly Indicator[] = ["needs_input", "failed", "running", "waiting", "attention", "done"];
 
 /** An agent's status in the workspace terms, as Paseo derives it (`deriveAgentStateBucket`). */
 export function agentIndicator(agent: {
@@ -10,18 +13,23 @@ export function agentIndicator(agent: {
   backgroundWork?: { count: number };
   requiresAttention: boolean;
   attentionReason: string | null;
-}): WorkspaceIndicator {
-  if (agent.attentionReason === "permission") return "needs_input";
+  activity?: "needs_input" | "running" | "waiting" | "expired";
+  waitingOn?: number;
+  pendingPermissionCount?: number;
+}): Indicator {
+  if (agent.pendingPermissionCount || agent.attentionReason === "permission" || agent.activity === "needs_input") return "needs_input";
   if (agent.requiresAttention && agent.attentionReason === "error") return "failed";
-  if (agent.status === "running" || (agent.backgroundWork?.count ?? 0) > 0) return "running";
+  if (agent.status === "running" || agent.activity === "running") return "running";
+  if (agent.activity === "waiting" || (agent.activity !== "expired" &&
+    ((agent.waitingOn ?? 0) > 0 || (agent.backgroundWork?.count ?? 0) > 0))) return "waiting";
   return agent.requiresAttention ? "attention" : "done";
 }
 
 /** The most urgent of the given workspace statuses. Unknown values are ignored. */
-export function mostUrgent(statuses: Iterable<string>): WorkspaceIndicator {
+export function mostUrgent(statuses: Iterable<string>): Indicator {
   let best = URGENCY.length - 1;
   for (const status of statuses) {
-    const rank = URGENCY.indexOf(status as WorkspaceIndicator);
+    const rank = URGENCY.indexOf(status as Indicator);
     if (rank !== -1 && rank < best) best = rank;
   }
   return URGENCY[best];

@@ -4,7 +4,7 @@ import {
   type WorkspaceRef,
 } from "@getpaseo/plugin/client";
 import { useAgent, useAgents, useWorkspace, useWorkspaces } from "./navigation-data";
-import type { WorkspaceIndicator } from "@getpaseo/plugin";
+import { effectiveIndicator, type Indicator } from "./model";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -209,7 +209,7 @@ function AgentRowContent({
   agent: AgentRef;
   workspaceRef: WorkspaceRef;
   title: string | null;
-  indicator: WorkspaceIndicator;
+  indicator: Indicator;
   indent: number;
   sidebar: RelationshipActions;
   last: boolean;
@@ -227,14 +227,13 @@ function AgentRowContent({
     project: item.projectDisplayName,
     additions: item.diffStat?.additions ?? 0,
     deletions: item.diffStat?.deletions ?? 0,
-    indicator: item.indicator,
+    indicator: effectiveIndicator(item),
     directory: item.directory,
     branch: item.branch,
     labels: item.labels,
     enteredAt: item.statusEnteredAt,
     indicatorLabel: item.indicatorLabel,
   }));
-  const pathHover = useWorkspacePathHover(workspace?.directory);
   const [hovered, setHovered] = useState(false);
   const { view, model } = sidebar;
   const theme = view.theme;
@@ -253,10 +252,11 @@ function AgentRowContent({
   // A workspace's only agent shows the workspace status, as By project does, which also counts
   // subagents working in that workspace's tabs.
   const status = singleRoot && workspace ? workspace.indicator : agentStatus;
-  const running = status === "running";
+  const running = status === "running" || status === "waiting";
   const indicator = indicatorColor(status, theme);
   const showDiff = look.trailing === "diff" && ((workspace?.additions ?? 0) > 0 || (workspace?.deletions ?? 0) > 0);
-  const statusLabel = singleRoot ? workspace?.indicatorLabel : null;
+  const statusLabel = status === "waiting" ? t("status.waiting") : singleRoot ? workspace?.indicatorLabel : null;
+  const pathHover = useWorkspacePathHover(status === "waiting" ? [statusLabel, workspace?.directory].filter(Boolean).join("\n") : workspace?.directory);
   const lineColor = sidebar.highlighted.has(agent.key) ? theme.colors.accent : theme.colors.border;
 
   return (

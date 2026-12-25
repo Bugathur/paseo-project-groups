@@ -13,7 +13,7 @@ test("agentIndicator derives an agent's status the way Paseo does", () => {
   assert.equal(model.agentIndicator(agent({})), "done");
   assert.equal(model.agentIndicator(agent({ requiresAttention: true, attentionReason: "finished" })), "attention");
   assert.equal(model.agentIndicator(agent({ status: "running" })), "running");
-  assert.equal(model.agentIndicator(agent({ backgroundWork: { count: 1 } })), "running", "a background shell counts as running");
+  assert.equal(model.agentIndicator(agent({ backgroundWork: { count: 1 } })), "waiting", "a background shell keeps the agent waiting");
   assert.equal(model.agentIndicator(agent({ status: "error", requiresAttention: true, attentionReason: "error" })), "failed");
   assert.equal(model.agentIndicator(agent({ status: "error" })), "done", "a seen error no longer shows as failed");
   assert.equal(model.agentIndicator(agent({ status: "running", requiresAttention: true, attentionReason: "permission" })), "needs_input");

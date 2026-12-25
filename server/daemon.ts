@@ -6,6 +6,9 @@ import { pathToFileURL } from "node:url";
 const TIMEOUT_MS = 10_000;
 export interface DaemonIcon { mimeType: string; data: string }
 export interface LocalDaemon {
+  fetchAgents(options: { includeBackground: boolean; page: { limit: number; cursor?: string } }): Promise<{
+    entries: { agent: import("./agent-activity").Agent }[]; pageInfo: { nextCursor: string | null };
+  }>;
   connect(): Promise<void>;
   close(): Promise<void>;
   getConnectionState?(): { status: string };

@@ -295,6 +295,7 @@ function makeHarness({
       defineSubscription: (config) => config,
     },
     "./client/sync-installation": { registerSyncInstallation: () => () => {} },
+    "./client/activity": { registerActivity: () => () => {} },
     "@getpaseo/plugin/client": sdkClient,
     "@getpaseo/plugin/client/ui": sdkUi,
     "@tanstack/react-query": {

@@ -1,4 +1,4 @@
-import { defineRpc, PLUGIN_SVG_ICON_MAX_BYTES } from "@getpaseo/plugin";
+import { defineRpc, defineSubscription, PLUGIN_SVG_ICON_MAX_BYTES } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const cloneProjectRpc = defineRpc({
@@ -76,3 +76,10 @@ export const markWorkspaceRpc = defineRpc({
   input: z.object({ hostId: z.string().min(1), workspaceId: z.string().min(1), read: z.boolean() }),
   output: z.object({ done: z.boolean() }),
 });
+
+const snapshot = z.object({
+  serverId: z.string(),
+  agents: z.array(z.object({ id: z.string(), workspaceId: z.string(), state: z.enum(["needs_input", "running", "waiting", "expired"]) })),
+});
+export type Snapshot = z.infer<typeof snapshot>;
+export const activityChanged = defineSubscription({ name: "activity.changed", input: z.object({}), event: snapshot });

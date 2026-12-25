@@ -1,4 +1,4 @@
-import type { PluginWorkspaceSnapshot, WorkspaceIndicator } from "@getpaseo/plugin";
+import type { PluginWorkspaceSnapshot } from "@getpaseo/plugin";
 import { type PluginSidebarViewProps } from "@getpaseo/plugin/client";
 import { useWorkspaces } from "../navigation-data";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -6,7 +6,7 @@ import { type ReactNode } from "react";
 import { View } from "react-native";
 import { useT } from "../i18n";
 import { type Look } from "../look";
-import { mostUrgent } from "../model";
+import { effectiveIndicator, type Indicator, mostUrgent } from "../model";
 import { RunningSpinner } from "../running-spinner";
 import { type Theme } from "./styles";
 
@@ -18,7 +18,8 @@ const INDICATOR_COLOR = {
 } as const;
 
 /** The status dot color for an indicator; transparent when done. */
-export function indicatorColor(indicator: WorkspaceIndicator, theme: Theme): string {
+export function indicatorColor(indicator: Indicator, theme: Theme): string {
+  if (indicator === "waiting") return "#3085ff";
   return indicator === "done" ? "transparent" : theme.colors[INDICATOR_COLOR[indicator]];
 }
 
@@ -47,8 +48,8 @@ export function isListed(item: PluginWorkspaceSnapshot, look: Look): boolean {
  * Most urgent workspace status for a folded row, or "done" when `where` is null.
  * Grouping by indicator returns only the statuses present, not every workspace.
  */
-export function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): WorkspaceIndicator {
-  const groups = useWorkspaces({ where: where ?? (() => false), groupBy: (item) => item.indicator });
+export function useFoldedStatus(where: ((item: PluginWorkspaceSnapshot) => boolean) | null): Indicator {
+  const groups = useWorkspaces({ where: where ?? (() => false), groupBy: (item) => effectiveIndicator(item) });
   return mostUrgent(groups.map((group) => group.key));
 }
 
@@ -93,13 +94,13 @@ function StatusBadge({
   theme,
   backdrop,
 }: {
-  status: WorkspaceIndicator;
+  status: Indicator;
   theme: Theme;
   backdrop: boolean;
 }) {
   const t = useT();
   if (status === "done") return null;
-  const color = theme.colors[INDICATOR_COLOR[status]];
+  const color = indicatorColor(status, theme);
   return (
     <View
       accessible
@@ -115,7 +116,7 @@ function StatusBadge({
         backgroundColor: backdrop ? theme.colors.surface0 : undefined,
       }}
     >
-      {status === "running" ? (
+      {status === "running" || status === "waiting" ? (
         <RunningSpinner color={color} size={10} />
       ) : status === "needs_input" ? (
         <Icon name="CircleAlert" size={11} color={color} />
@@ -136,7 +137,7 @@ export function Badged({
   reserve,
   children,
 }: {
-  status: WorkspaceIndicator;
+  status: Indicator;
   theme: Theme;
   reserve: boolean;
   children: ReactNode;
